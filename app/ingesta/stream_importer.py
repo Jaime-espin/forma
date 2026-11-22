@@ -4,32 +4,6 @@ import os
 import fitparse
 from app.database.database import insertar_streams
 from app.ingesta.utils import encontrar_zip
-ZIP_PATH = encontrar_zip()
-
-def leer_actividad():
-    with zipfile.ZipFile(ZIP_PATH, 'r') as z:
-        #print(z.namelist())
-        
-        contenido_gz = z.read('activities/22163215648.fit.gz')
-        contenido_fit = gzip.decompress(contenido_gz)
-        
-        fitfile = fitparse.FitFile(contenido_fit)
-
-        contador = 0
-        for record in fitfile.get_messages('record'):
-            # Cada record tiene valores:
-            datos = record.get_values()
-            if 'heart_rate' in datos:
-                print(datos)
-                contador += 1
-                if contador >= 3:
-                    break
-
-        puntos = []
-        puntos = extraer_puntos_fit(contenido_fit, 22163215648)
-        print(len(puntos))
-        insertar_streams(puntos)
-        print("Streams insertados en la base de datos.")
 
 def extraer_puntos_fit(contenido_fit, activity_id):
     fitfile = fitparse.FitFile(contenido_fit)
@@ -65,7 +39,11 @@ def extraer_puntos_fit(contenido_fit, activity_id):
     return puntos
 
 def importar_stream_actividad(activity_id, stream_filename):
-    with zipfile.ZipFile(ZIP_PATH, 'r') as z:
+    zip_path = encontrar_zip()
+    if not zip_path:
+        print(f"No se encontró archivo ZIP en data/ para la actividad {activity_id}")
+        return False
+    with zipfile.ZipFile(zip_path, 'r') as z:
             #print(z.namelist())
             
             contenido_gz = z.read(stream_filename)
@@ -75,7 +53,3 @@ def importar_stream_actividad(activity_id, stream_filename):
             puntos = extraer_puntos_fit(contenido_fit, activity_id)
             insertar_streams(puntos)
 
-
-
-if __name__ == '__main__':
-    leer_actividad()

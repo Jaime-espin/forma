@@ -95,6 +95,7 @@ def parsear_fit(ruta_archivo):
 def sincronizar_incoming():
     incoming_dir = os.path.join(BASE_DIR, 'data/incoming')
     destino = os.path.join(BASE_DIR, 'data/incoming/procesados')
+    os.makedirs(destino, exist_ok=True)
     contador = 0
     fit = glob.glob(os.path.join(incoming_dir, '*.fit'))
     if not fit:

@@ -27,7 +27,7 @@ FORMA is a self-hosted training tracker built for learning — not to replace St
 - **Backend:** Python · Flask
 - **Database:** SQLite (direct SQL, no ORM)
 - **Data ingestion:** `zipfile` · `csv` · `fitparse` · `gzip`
-- **Scientific models:** NumPy / pure Python impulse-response differential equations
+- **Scientific modeling:** Pure Python standard library (`math`, `datetime`) impulse-response differential equations
 - **Frontend:** Simple and functional — generated with AI assistance. UI is not the primary focus of this project.
 
 ---
@@ -74,9 +74,12 @@ pip install -r requirements.txt
 
 ### Initial import
 
-Place your Strava data export ZIP inside the `data/` folder (request it from Strava: *Settings → My Account → Download your data*), then:
+Create the local data directory and place your Strava data export ZIP inside (request it from Strava: *Settings → My Account → Download your data*):
 
 ```bash
+# Ensure local data directories exist
+mkdir -p data/incoming/procesados
+
 # Initialise the database schema
 python3 -m app.database.database
 
