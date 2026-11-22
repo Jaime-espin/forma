@@ -46,7 +46,7 @@ forma/
 ## Getting started
 
 ```bash
-git clone https://github.com/yourusername/forma
+git clone git@github.com:Jaime-espin/forma.git
 cd forma
 python3 -m venv venv
 source venv/bin/activate
