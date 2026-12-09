@@ -72,7 +72,7 @@ def crear_tablas():
     conn.commit()
     conn.close()
 
-def insertar_actividades(actividades,  source='zip', filename=''):
+def insertar_actividades(actividades,  source='zip', filename='', streams=None):
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
@@ -95,6 +95,18 @@ def insertar_actividades(actividades,  source='zip', filename=''):
         ))
 
     cambios = conn.total_changes
+    # La actividad puede existir ya (por ejemplo, por una importación anterior
+    # interrumpida). Guardar sus puntos una sola vez, en la misma transacción.
+    if streams is not None and len(actividades) == 1:
+        activity_id = actividades[0]['id']
+        cursor.execute('SELECT 1 FROM streams WHERE activity_id = ? LIMIT 1', (activity_id,))
+        if cursor.fetchone() is None:
+            cursor.executemany('''
+                INSERT INTO streams (
+                    activity_id, timestamp, heart_rate, velocity,
+                    latitude, longitude, altitude, cadence, power
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', streams)
     cursor.execute('''
         INSERT INTO imports (
             imported_at, source, filename, activities_added,

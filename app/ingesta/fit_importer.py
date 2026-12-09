@@ -1,8 +1,8 @@
-import os, gzip, fitparse, shutil, glob
+import os, gzip, fitparse, glob
 from datetime import datetime
 from app.ingesta.stream_importer import extraer_puntos_fit
 from app.models.training_load import calcular_tss_actividad
-from app.database.database import insertar_actividades, insertar_streams
+from app.database.database import insertar_actividades
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 ACTIVIDAD = {
@@ -34,7 +34,7 @@ ACTIVIDAD = {
 'total_work': 0, 'normalized_power': 0}"""
 
 def deducir_tipo_deporte(sport, sub_sport):
-    sub_sport = (sub_sport or '').lower()
+    sub_sport = sub_sport.lower() if isinstance(sub_sport, str) else ''
     
     if sport == 'running':
         if 'offroad' in sub_sport:
@@ -48,7 +48,9 @@ def deducir_tipo_deporte(sport, sub_sport):
             return 'MTB'
         return 'Ciclismo'
     
-    return sport
+    if isinstance(sport, str) and sport:
+        return sport
+    return f'Deporte desconocido ({sport})' if sport is not None else 'Deporte desconocido'
 
 def parsear_fit(ruta_archivo):
     fitfile = fitparse.FitFile(ruta_archivo)
@@ -102,9 +104,20 @@ def sincronizar_incoming():
         return None
     for f in fit:
         actividad, puntos = parsear_fit(f)
-        insertar_actividades([actividad], source='incoming', filename=actividad['stream_filename'])
-        insertar_streams(puntos)
-        shutil.move(f, destino)
+        insertar_actividades([actividad], source='incoming', filename=actividad['stream_filename'], streams=puntos)
+        nombre, extension = os.path.splitext(os.path.basename(f))
+        ruta_destino = os.path.join(destino, nombre + extension)
+        sufijo = 1
+        while True:
+            try:
+                # link no reemplaza un archivo existente, incluso si otra
+                # petición está archivando un FIT al mismo tiempo.
+                os.link(f, ruta_destino)
+                os.unlink(f)
+                break
+            except FileExistsError:
+                ruta_destino = os.path.join(destino, f'{nombre}_{sufijo}{extension}')
+                sufijo += 1
         contador += 1
     print("Actividades importadas:", contador)
 
