@@ -232,6 +232,13 @@ def obtener_volumen_semanal(num_semanas=16):
     conn.close()
     return semanas
     
+def obtener_ultima_fecha_actividad():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('SELECT MAX(start_date) FROM activities')
+    fila = cursor.fetchone()
+    conn.close()
+    return fila[0] if fila and fila[0] else None
 
 if __name__ == '__main__':
     crear_tablas()

@@ -8,17 +8,17 @@
 
 FORMA is a self-hosted training tracker built for learning — not to replace Strava, but to own your data and understand the physiological science behind endurance training.
 
-1. **Import** your full historical data from Strava (ZIP export) and daily native `.fit` files via an automated drop folder (`data/incoming/`).
+1. **Import** your full historical data from Strava (ZIP export), daily native `.fit` files via an automated drop folder (`data/incoming/`), and incremental syncs from **Intervals.icu** via its REST API.
 2. **Store** it cleanly in your own SQLite database with direct SQL (no ORM overhead), indexing streams (GPS, heart rate, cadence, altitude).
 3. **Analyse** training stress using the Banister impulse-response model (hrTSS, 42-day Chronic Training Load / Fitness, 7-day Acute Training Load / Fatigue, and Training Stress Balance / Form).
 4. **Visualise** long-term progression in an interactive Performance Management Chart (PMC) and weekly multi-sport volume breakdowns.
 
 ### Tested on real-world data
 
-- **715+ endurance activities** imported across 5 disciplines (running, cycling, trail running, hiking, skiing).
-- **1,900+ consecutive days modeled** (August 2021 – present) with zero missing timeline gaps.
-- **8,700+ km** of training volume tracked and calculated.
-- **Sub-second drop-folder sync**: parses 4,600+ stream points per native FIT file directly into SQLite.
+- **730+ endurance activities** imported across multiple disciplines (running, trail running, cycling, gravel, MTB, hiking, skiing, strength, padel).
+- **1,930+ consecutive days modeled** (August 2021 – present) with zero missing timeline gaps.
+- **8,900+ km** of training volume tracked and calculated.
+- **Automated incremental sync**: pulls new `.fit` workouts directly in memory from Intervals.icu (`urllib` + `fitparse`) and parses 4,600+ stream points per file directly into SQLite.
 
 ---
 
@@ -26,7 +26,7 @@ FORMA is a self-hosted training tracker built for learning — not to replace St
 
 - **Backend:** Python · Flask
 - **Database:** SQLite (direct SQL, no ORM)
-- **Data ingestion:** `zipfile` · `csv` · `fitparse` · `gzip`
+- **Data ingestion:** `zipfile` · `csv` · `fitparse` · `gzip` · `urllib` (Intervals.icu REST API)
 - **Scientific modeling:** Pure Python standard library (`math`, `datetime`) impulse-response differential equations
 - **Frontend:** Simple and functional — generated with AI assistance. UI is not the primary focus of this project.
 
@@ -38,9 +38,10 @@ FORMA is a self-hosted training tracker built for learning — not to replace St
 forma/
 ├── app/
 │   ├── database/        # SQLite schema, migrations, and direct SQL queries
-│   ├── ingesta/         # Ingestion pipeline (Strava ZIP + Drop-Folder FIT)
+│   ├── ingesta/         # Ingestion pipeline (Strava ZIP, Drop-Folder FIT, Intervals.icu API)
 │   │   ├── csv_importer.py
 │   │   ├── fit_importer.py
+│   │   ├── intervals_importer.py
 │   │   ├── stream_importer.py
 │   │   └── utils.py
 │   ├── models/          # Banister training load models (TSS, CTL, ATL, TSB)
@@ -87,12 +88,27 @@ python3 -m app.database.database
 python3 -m app.ingesta.csv_importer
 ```
 
-### Ongoing daily ingestion (Drop Folder)
+### Ongoing daily ingestion
 
-Drop any native `.fit` file (from Garmin, Coros, Wahoo, etc.) into `data/incoming/`. The system automatically ingests, computes TSS, and moves processed files on startup or dashboard reload:
+**Option A — Automated API sync (Intervals.icu / COROS)**
+
+Connect your watch (e.g. COROS) to [Intervals.icu](https://intervals.icu), copy your personal API key from *Settings*, and add it to a local `.env` file in the project root:
+
+```env
+INTERVALS_API_KEY=your_api_key_here
+```
+
+Sync incrementally from the web UI using the **Sincronizar** button (`POST /sync`), or manually from CLI:
 
 ```bash
-# Or run manual ingestion from CLI:
+python3 -m app.ingesta.intervals_importer
+```
+
+**Option B — Local Drop Folder**
+
+Drop any native `.fit` file (from Garmin, Coros, Wahoo, etc.) into `data/incoming/`. The system automatically ingests, computes TSS, and archives processed files on dashboard load or via CLI:
+
+```bash
 python3 -m app.ingesta.fit_importer
 ```
 
@@ -115,7 +131,7 @@ Open [http://localhost:5000](http://localhost:5000) in your browser.
 
 ## Testing
 
-The physiological load algorithms (Banister impulse-response models, TSS calculations, rest day decay, and edge cases) are covered with unit tests using Python's standard `unittest` framework:
+The physiological load algorithms (Banister impulse-response models, TSS calculations, rest day decay), ingestion pipelines (CSV, FIT, Intervals.icu API), and Flask sync routes are covered with unit tests using Python's standard `unittest` framework:
 
 ```bash
 python3 -m unittest discover tests
@@ -125,7 +141,7 @@ python3 -m unittest discover tests
 
 ## Status
 
-MVP complete: Ingestion pipeline (Strava ZIP + Drop Folder FIT), SQLite database with direct SQL, Banister training load model (hrTSS, CTL, ATL, TSB), and interactive performance dashboard.  
+MVP complete: Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite database with direct SQL, Banister training load model (hrTSS, CTL, ATL, TSB), and interactive performance dashboard.  
 See [`RESEARCH.md`](RESEARCH.md) for the scientific foundation and [`ROADMAP.md`](ROADMAP.md) for upcoming milestones (ACWR, heatmaps, AI coach).
 
 ---

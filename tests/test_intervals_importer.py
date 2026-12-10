@@ -1,0 +1,82 @@
+from contextlib import closing
+import gzip
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from app.database import database
+from app.ingesta import intervals_importer
+
+
+class IntervalsImporterTests(unittest.TestCase):
+
+    def test_cargar_api_key_desde_dotenv(self):
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, '.env'), 'w', encoding='utf-8') as f:
+                f.write('# Comentario\nINTERVALS_API_KEY="clave-prueba-123"\n')
+
+            with patch.object(intervals_importer, 'BASE_DIR', root), \
+                 patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(intervals_importer.cargar_api_key(), 'clave-prueba-123')
+
+    def test_obtener_actividades_nuevas_filtra_y_ordena(self):
+        respuesta = json.dumps([
+            {'id': 'i3', 'start_date': '2026-12-10T10:00:00Z'},
+            {'id': 'i2', 'start_date': '2026-12-09T18:00:00Z'},
+            {'id': 'i1', 'start_date': '2026-12-07T15:22:51Z'},
+        ]).encode('utf-8')
+
+        with patch.object(intervals_importer, '_hacer_peticion', return_value=respuesta):
+            nuevas = intervals_importer.obtener_actividades_nuevas('key', '2026-12-07T15:22:51')
+
+        # Debe excluir i1 (ya existente) y devolver de más antigua a más reciente
+        self.assertEqual([a['id'] for a in nuevas], ['i2', 'i3'])
+
+    def test_descargar_fit_bytes_soporta_raw_y_gzip(self):
+        fit_falso = b'\x0e\x10\x00\x00\x00\x00\x00\x00.FIT\x00\x00'
+        with patch.object(intervals_importer, '_hacer_peticion', return_value=fit_falso):
+            self.assertEqual(intervals_importer.descargar_fit_bytes('i1', 'k'), fit_falso)
+
+        with patch.object(intervals_importer, '_hacer_peticion', return_value=gzip.compress(fit_falso)):
+            self.assertEqual(intervals_importer.descargar_fit_bytes('i1', 'k'), fit_falso)
+
+        with patch.object(intervals_importer, '_hacer_peticion', return_value=b'<gpx></gpx>'):
+            self.assertIsNone(intervals_importer.descargar_fit_bytes('i1', 'k'))
+
+    def test_sincronizar_intervals_guarda_actividad_y_streams(self):
+        fit_falso = b'\x0e\x10\x00\x00\x00\x00\x00\x00.FIT\x00\x00'
+        lista_json = json.dumps([
+            {'id': 'i99', 'name': 'Rodaje Suave', 'start_date': '2026-12-10T08:00:00Z'}
+        ]).encode('utf-8')
+        actividad = {
+            'id': 99,
+            'name': 'Rodaje Suave',
+            'activity_type': 'Carrera',
+            'start_date': '2026-12-10T08:00:00',
+            'elapsed_time': 1800,
+            'moving_time': 1800,
+            'stream_filename': 'i99.fit',
+            'tss': 45.0,
+        }
+        puntos = [(99, '2026-12-10T08:00:00', 145, 3.2, None, None, None, None, None)]
+
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(database, 'DB_PATH', os.path.join(root, 'test.db')):
+                database.crear_tablas()
+                with patch.object(intervals_importer, 'cargar_api_key', return_value='k'), \
+                     patch.object(intervals_importer, '_hacer_peticion', side_effect=[lista_json, fit_falso]), \
+                     patch.object(intervals_importer, 'parsear_fit_bytes', return_value=(actividad, puntos)):
+                    importadas = intervals_importer.sincronizar_intervals()
+
+                self.assertEqual(importadas, 1)
+                with closing(sqlite3.connect(database.DB_PATH)) as conn:
+                    fila = conn.execute('SELECT name, activity_type FROM activities WHERE id = 99').fetchone()
+                    self.assertEqual(fila, ('Rodaje Suave', 'Carrera'))
+                    self.assertEqual(conn.execute('SELECT COUNT(*) FROM streams WHERE activity_id = 99').fetchone()[0], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

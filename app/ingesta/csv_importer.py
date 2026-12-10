@@ -1,9 +1,13 @@
+import gzip
 import zipfile
 import io
 import csv
+
+import fitparse
 from app.database.database import insertar_actividades
 import os
 from app.ingesta.utils import encontrar_zip
+from app.ingesta.fit_importer import deducir_tipo_deporte as deducir_tipo_deporte_fit
 ZIP_PATH = encontrar_zip()
 
 COLUMNAS_MAP = {
@@ -80,11 +84,30 @@ def leer_zip():
             lector = csv.DictReader(texto_f)
             for fila in lector:
                 actividad_limpia = transformar_fila(fila)
+                if actividad_limpia['activity_type'] == 'Gravel / MTB':
+                    actividad_limpia['activity_type'] = deducir_offroad_desde_zip(z, actividad_limpia['stream_filename'], actividad_limpia['name'])
                 actividades.append(actividad_limpia)
-                contador_actividades+=1
+                contador_actividades += 1
     insertar_actividades(actividades, filename=os.path.basename(ZIP_PATH))
     print("actividades procesadas: ", contador_actividades)
-                
+              
+def deducir_offroad_desde_zip(z, stream_filename, nombre):
+    if stream_filename and stream_filename.endswith('.fit.gz'):
+        fit_bytes = z.read(stream_filename)
+        fit_data = gzip.decompress(fit_bytes)
+        fitfile = fitparse.FitFile(io.BytesIO(fit_data))
+        sub_sport = None
+        for msg in fitfile.get_messages('session'):
+            sub_sport = msg.get_value('sub_sport')
+            break
+        return deducir_tipo_deporte_fit('cycling', sub_sport)
+    else:
+        # Si no hay archivo FIT, deducimos por el nombre de la actividad
+        nombre_lower = nombre.lower()
+        if 'gravel' in nombre_lower or 'gravilla' in nombre_lower :
+            return 'Gravel'
+        return 'MTB'
+
 
 def get_columnas():
     with zipfile.ZipFile(ZIP_PATH, 'r') as z:

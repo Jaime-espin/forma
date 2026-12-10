@@ -48,6 +48,7 @@ FIT_SPORTS_MAP = {
     'mountaineering': 'Alpinismo',
     'rock_climbing': 'Escalada',
     'e_biking': 'E-Bike',
+    'generic': 'Entrenamiento',
 }
 
 def deducir_tipo_deporte(sport, sub_sport):
@@ -86,47 +87,48 @@ def deducir_tipo_deporte(sport, sub_sport):
         return sport
     return f'Deporte desconocido ({sport})' if sport is not None else 'Deporte desconocido'
 
-def parsear_fit(ruta_archivo):
-    fitfile = fitparse.FitFile(ruta_archivo)
+def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None):
+    fitfile = fitparse.FitFile(contenido_fit)
     session_vals = {}
     for msg in fitfile.get_messages('session'):
         session_vals = msg.get_values()
         break
+
     start_time = session_vals.get('start_time') or datetime.now()
     activity_id = int(start_time.timestamp())
     start_date_iso = start_time.isoformat()
 
-    sport = session_vals.get('sport')
-    sub_sport = session_vals.get('sub_sport')
-    nombre_archivo = os.path.basename(ruta_archivo)
     nombre_sin_extension = os.path.splitext(nombre_archivo)[0]
 
     actividad = {
         'id': activity_id,
-        'name': nombre_sin_extension,
-        'activity_type': deducir_tipo_deporte(session_vals.get('sport'),session_vals.get('sub_sport')),
+        'name': nombre_actividad or nombre_sin_extension,
+        'activity_type': deducir_tipo_deporte(session_vals.get('sport'), session_vals.get('sub_sport')),
         'start_date': start_date_iso,
         'elapsed_time': session_vals.get('total_elapsed_time'),
         'moving_time': session_vals.get('total_timer_time'),
-        'distance': (session_vals.get('total_distance')),
-        'elevation_gain': (session_vals.get('total_ascent')),
-        'avg_speed': (session_vals.get('enhanced_avg_speed') or session_vals.get('avg_speed')),
-        'max_speed': (session_vals.get('enhanced_max_speed') or session_vals.get('max_speed')),
-        'avg_heart_rate': (session_vals.get('avg_heart_rate')),
-        'max_heart_rate': (session_vals.get('max_heart_rate')),
-        'calories': (session_vals.get('total_calories')),
+        'distance': session_vals.get('total_distance'),
+        'elevation_gain': session_vals.get('total_ascent'),
+        'avg_speed': session_vals.get('enhanced_avg_speed') or session_vals.get('avg_speed'),
+        'max_speed': session_vals.get('enhanced_max_speed') or session_vals.get('max_speed'),
+        'avg_heart_rate': session_vals.get('avg_heart_rate'),
+        'max_heart_rate': session_vals.get('max_heart_rate'),
+        'calories': session_vals.get('total_calories'),
         'relative_effort': None,
         'stream_filename': nombre_archivo,
         'description': None,
     }
 
-    tss = calcular_tss_actividad(actividad)
-    actividad['tss'] = tss
-
-    with open(ruta_archivo, 'rb') as f:
-        contenido_fit = f.read()
+    actividad['tss'] = calcular_tss_actividad(actividad)
     puntos = extraer_puntos_fit(contenido_fit, activity_id)
     return actividad, puntos
+
+
+def parsear_fit(ruta_archivo):
+    nombre_archivo = os.path.basename(ruta_archivo)
+    with open(ruta_archivo, 'rb') as f:
+        contenido_fit = f.read()
+    return parsear_fit_bytes(contenido_fit, nombre_archivo)
 
 def sincronizar_incoming():
     incoming_dir = os.path.join(BASE_DIR, 'data/incoming')

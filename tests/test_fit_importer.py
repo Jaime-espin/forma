@@ -1,3 +1,4 @@
+from contextlib import closing
 import os
 import sqlite3
 import tempfile
@@ -43,7 +44,7 @@ class IncomingImportTests(unittest.TestCase):
                 with patch.object(fit_importer, 'BASE_DIR', root), \
                      patch.object(fit_importer, 'parsear_fit', return_value=(activity, points)):
                     fit_importer.sincronizar_incoming()
-                with sqlite3.connect(database.DB_PATH) as conn:
+                with closing(sqlite3.connect(database.DB_PATH)) as conn:
                     self.assertEqual(conn.execute('SELECT COUNT(*) FROM streams').fetchone()[0], 1)
                     self.assertEqual(conn.execute('SELECT COUNT(*) FROM activities').fetchone()[0], 1)
 

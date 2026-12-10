@@ -96,13 +96,26 @@
 <body>
     <header>
         <h1>FORMA</h1>
-        <nav>
-            <a href="/">Dashboard</a>
-            <a href="/activities">Actividades</a>
+        <nav style="display: flex; align-items: center; gap: 1.5rem;">
+            <a href="/" style="margin-left: 0;">Dashboard</a>
+            <a href="/activities" style="margin-left: 0;">Actividades</a>
+            <form action="/sync" method="post" style="margin: 0;" onsubmit="const b = this.querySelector('button'); b.disabled = true; b.textContent = 'Sincronizando...';">
+                <button type="submit" style="background-color: rgba(56, 189, 248, 0.12); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 0.4rem 0.85rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all 0.2s;">
+                    Sincronizar
+                </button>
+            </form>
         </nav>
     </header>
 
     <main>
+        {% set sync_msg = request.args.get('sync_msg') %}
+        {% set sync_status = request.args.get('sync_status') %}
+        {% if sync_msg %}
+        <div style="margin-bottom: 1.5rem; padding: 0.85rem 1.15rem; border-radius: 6px; font-size: 0.9rem; display: flex; justify-content: space-between; align-items: center; {% if sync_status == 'error' %}background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5;{% else %}background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); color: #6ee7b7;{% endif %}">
+            <span>{{ sync_msg }}</span>
+            <a href="{{ request.path }}" style="color: inherit; text-decoration: none; font-weight: 700; margin-left: 1rem;">&times;</a>
+        </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 
