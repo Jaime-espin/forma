@@ -63,7 +63,7 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 ## Backlog — Features futuras (post-MVP)
 
 ### Métricas avanzadas de carga (post-MVP)
-- [ ] ACWR (Acute:Chronic Workload Ratio) para estimar picos de carga y riesgo de lesión
+- [x] ACWR (Acute:Chronic Workload Ratio) para estimar picos de carga y riesgo de lesión
 - [ ] Soporte para hrTSS zonal por tiempo en zonas o rTSS basado en ritmo
 
 ### Heatmap personal

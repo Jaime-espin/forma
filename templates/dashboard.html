@@ -9,7 +9,7 @@
 </div>
 
 <!-- Tarjetas de Estado Actual -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.15rem; margin-bottom: 2rem;">
     <!-- CTL / Fitness -->
     <div style="background-color: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
@@ -91,6 +91,40 @@
             hrTSS con LTHR = {{ lthr | default(175) }} ppm
         </div>
     </div>
+
+    <!-- ACWR (Ratio Aguda:Crónica) -->
+    {% set acwr = metrics.acwr %}
+    {% if acwr is none %}
+        {% set acwr_color = '#94a3b8' %}
+        {% set acwr_status = 'Base insuficiente (CTL &lt; 10)' %}
+    {% elif acwr < 0.8 %}
+        {% set acwr_color = '#94a3b8' %}
+        {% set acwr_status = 'Descarga / Infratrenamiento' %}
+    {% elif acwr <= 1.3 %}
+        {% set acwr_color = '#10b981' %}
+        {% set acwr_status = 'Zona óptima (Sweet Spot)' %}
+    {% elif acwr <= 1.5 %}
+        {% set acwr_color = '#f59e0b' %}
+        {% set acwr_status = 'Precaución (pico de carga)' %}
+    {% else %}
+        {% set acwr_color = '#ef4444' %}
+        {% set acwr_status = 'Alto riesgo de lesión' %}
+    {% endif %}
+
+    <div style="background-color: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+            <span style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em;">
+                Ratio ACWR
+            </span>
+            <span style="width: 10px; height: 10px; border-radius: 50%; background-color: {{ acwr_color }}; display: inline-block;"></span>
+        </div>
+        <div style="font-size: 2.25rem; font-weight: 700; color: {{ acwr_color }}; line-height: 1.2;">
+            {% if acwr is not none %}{{ "%.2f" | format(acwr) }}{% else %}-{% endif %}
+        </div>
+        <div style="font-size: 0.8rem; color: {{ acwr_color }}; margin-top: 0.35rem; font-weight: 500;">
+            {{ acwr_status | safe }}
+        </div>
+    </div>
 </div>
 
 <!-- Gráfica de Rendimiento (PMC) -->
@@ -115,6 +149,16 @@
 
     <div style="height: 420px; position: relative;">
         <canvas id="pmcChart"></canvas>
+    </div>
+
+    <div style="border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1.25rem;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+            <h4 style="margin: 0; font-size: 0.95rem; color: var(--text);">Control de Riesgo de Lesión — ACWR (ATL / CTL)</h4>
+            <span style="font-size: 0.75rem; color: var(--muted);">Zona óptima: 0.80 – 1.30 &middot; Precaución: 1.30 – 1.50 &middot; Riesgo alto: &gt; 1.50</span>
+        </div>
+        <div style="height: 210px; position: relative;">
+            <canvas id="acwrChart"></canvas>
+        </div>
     </div>
 </div>
 
@@ -252,11 +296,19 @@
         </div>
     </div>
 
-    <!-- Regla de oro de Ramp Rate -->
-    <div style="background-color: var(--bg); border: 1px dashed var(--border); border-radius: 6px; padding: 0.85rem 1.25rem; font-size: 0.85rem; color: var(--muted);">
-        <strong style="color: var(--text);"> Regla de oro del "Ramp Rate":</strong> 
-        Más que un día puntual de fatiga, el mayor predictor de lesión es la velocidad a la que sube tu Fitness (CTL). 
-        Un incremento de más de <strong style="color: #f59e0b;">5 a 7 puntos de CTL por semana</strong> aumenta drásticamente el riesgo de lesiones por sobreuso.
+    <!-- Regla de oro de Ramp Rate + ACWR -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
+        <div style="background-color: var(--bg); border: 1px dashed var(--border); border-radius: 6px; padding: 0.85rem 1.25rem; font-size: 0.85rem; color: var(--muted);">
+            <strong style="color: var(--text);">Regla de oro del "Ramp Rate":</strong> 
+            Más que un día puntual de fatiga, el mayor predictor de lesión es la velocidad a la que sube tu Fitness (CTL). 
+            Un incremento de más de <strong style="color: #f59e0b;">5 a 7 puntos de CTL por semana</strong> aumenta drásticamente el riesgo de lesiones por sobreuso.
+        </div>
+        <div style="background-color: var(--bg); border: 1px dashed var(--border); border-radius: 6px; padding: 0.85rem 1.25rem; font-size: 0.85rem; color: var(--muted);">
+            <strong style="color: var(--text);">Guía rápida de ACWR (ATL / CTL):</strong>
+            <strong style="color: #10b981;">0.80–1.30</strong> zona segura (<em>Sweet Spot</em>); 
+            <strong style="color: #f59e0b;">1.30–1.50</strong> precaución por aumento rápido; 
+            <strong style="color: #ef4444;">&gt; 1.50</strong> pico agudo con riesgo elevado de lesión, especialmente en carrera a pie y trail.
+        </div>
     </div>
 </div>
 
@@ -289,6 +341,7 @@
     // Todos los datos inyectados desde el backend Flask
     const rawData = {{ chart_data | tojson }};
     let chartInstance = null;
+    let acwrChartInstance = null;
 
     function renderChart(dias) {
         let datosFiltrados = rawData;
@@ -398,13 +451,127 @@
                     tooltip: {
                         callbacks: {
                             footer: function(tooltipItems) {
+                                const idx = tooltipItems[0]?.dataIndex;
+                                const punto = idx !== undefined ? datosFiltrados[idx] : null;
+                                const lineas = [];
                                 let tsbVal = tooltipItems.find(i => i.dataset.label === 'Forma (TSB)')?.raw;
                                 if (tsbVal !== undefined) {
-                                    if (tsbVal > 5) return 'Estado: Frescura / Competición';
-                                    if (tsbVal >= -10) return 'Estado: Productivo / Mantenimiento';
-                                    return 'Estado: Fatiga acumulada';
+                                    if (tsbVal > 5) lineas.push('Estado: Frescura / Competición');
+                                    else if (tsbVal >= -10) lineas.push('Estado: Productivo / Mantenimiento');
+                                    else lineas.push('Estado: Fatiga acumulada');
                                 }
-                                return '';
+                                if (punto && punto.acwr !== null && punto.acwr !== undefined) {
+                                    lineas.push(`ACWR: ${punto.acwr.toFixed(2)}`);
+                                }
+                                return lineas;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        renderAcwrChart(datosFiltrados);
+    }
+
+    function renderAcwrChart(datosFiltrados) {
+        const ctx = document.getElementById('acwrChart').getContext('2d');
+        if (acwrChartInstance) {
+            acwrChartInstance.destroy();
+        }
+
+        const labels = datosFiltrados.map(d => d.date);
+        const acwrData = datosFiltrados.map(d => d.acwr);
+        const lineaMin = labels.map(() => 0.8);
+        const lineaSweetMax = labels.map(() => 1.3);
+        const lineaPeligro = labels.map(() => 1.5);
+
+        acwrChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'ACWR (ATL / CTL)',
+                        data: acwrData,
+                        borderColor: '#38bdf8',
+                        backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.2,
+                        fill: false,
+                        spanGaps: false
+                    },
+                    {
+                        label: 'Límite inferior (0.80)',
+                        data: lineaMin,
+                        borderColor: 'rgba(148, 163, 184, 0.5)',
+                        borderWidth: 1,
+                        borderDash: [5, 5],
+                        pointRadius: 0,
+                        fill: false
+                    },
+                    {
+                        label: 'Sweet Spot máx (1.30)',
+                        data: lineaSweetMax,
+                        borderColor: 'rgba(16, 185, 129, 0.65)',
+                        borderWidth: 1.5,
+                        borderDash: [5, 5],
+                        pointRadius: 0,
+                        fill: false
+                    },
+                    {
+                        label: 'Riesgo alto (1.50)',
+                        data: lineaPeligro,
+                        borderColor: 'rgba(239, 68, 68, 0.75)',
+                        borderWidth: 1.5,
+                        borderDash: [5, 5],
+                        pointRadius: 0,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(51, 65, 85, 0.4)' },
+                        ticks: { color: '#94a3b8', maxTicksLimit: 14 }
+                    },
+                    y: {
+                        suggestedMin: 0.4,
+                        suggestedMax: 1.8,
+                        title: { display: true, text: 'Ratio ACWR', color: '#94a3b8' },
+                        grid: { color: 'rgba(51, 65, 85, 0.6)' },
+                        ticks: { color: '#94a3b8' }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {
+                            color: '#f8fafc',
+                            usePointStyle: true,
+                            pointStyle: 'line',
+                            padding: 12
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(item) {
+                                if (item.datasetIndex !== 0) return null;
+                                const v = item.raw;
+                                if (v === null || v === undefined) return 'ACWR: Base insuficiente';
+                                let zona = 'Zona óptima';
+                                if (v < 0.8) zona = 'Descarga';
+                                else if (v > 1.5) zona = 'Alto riesgo';
+                                else if (v > 1.3) zona = 'Precaución';
+                                return `ACWR: ${v.toFixed(2)} (${zona})`;
                             }
                         }
                     }

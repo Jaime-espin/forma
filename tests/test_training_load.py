@@ -51,6 +51,31 @@ class TestTrainingLoad(unittest.TestCase):
         self.assertLess(dia2['ctl'], dia1['ctl'])     # Fitness decae ligeramente
         self.assertGreater(dia2['tsb'], dia1['tsb'])  # TSB se recupera hacia valores positivos
 
+    def test_acwr_none_cuando_ctl_bajo_umbral(self):
+        actividades = [
+            {'start_date': '2026-01-01T10:00:00', 'moving_time': 3600, 'avg_heart_rate': 175},
+        ]
+        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0)
+        self.assertIsNone(curvas[0]['acwr'])
+
+    def test_acwr_calculado_y_decaimiento(self):
+        # 10 días seguidos de 1h al LTHR para superar ctl_minimo=10.0
+        actividades = [
+            {'start_date': f'2026-01-{dia:02d}T10:00:00', 'moving_time': 3600, 'avg_heart_rate': 175}
+            for dia in range(1, 11)
+        ]
+        # Añadimos dos días después para observar descenso en descanso
+        actividades.append({'start_date': '2026-01-12T10:00:00', 'moving_time': 600, 'avg_heart_rate': 140})
+
+        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0)
+        dia_pico = curvas[9]   # día 10 tras carga intensa continua
+        dia_descanso = curvas[10]  # día 11 sin entrenar
+
+        self.assertIsNotNone(dia_pico['acwr'])
+        self.assertGreater(dia_pico['acwr'], 1.3)
+        self.assertEqual(dia_pico['acwr'], round(dia_pico['acwr'], 2))
+        self.assertLess(dia_descanso['acwr'], dia_pico['acwr'])
+
 
 if __name__ == '__main__':
     unittest.main()

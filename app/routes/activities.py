@@ -21,7 +21,7 @@ def index():
     volumen = obtener_resumen_volumen(dias)
     volumen_semanal = obtener_volumen_semanal(num_semanas=16)
 
-    metrics = curvas[-1] if curvas else {'ctl': 0, 'atl': 0, 'tsb': 0, 'tss': 0, 'date': '-'}
+    metrics = curvas[-1] if curvas else {'ctl': 0, 'atl': 0, 'tsb': 0, 'tss': 0, 'date': '-', 'acwr': None}
 
     return render_template('dashboard.html', metrics=metrics, chart_data=curvas, lthr=175, volumen=volumen, dias_volumen=dias, volumen_semanal=volumen_semanal)
 

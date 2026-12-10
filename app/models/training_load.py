@@ -20,7 +20,7 @@ def calcular_tss_actividad(actividad, lthr = 175):
     
     return round((moving_time * math.pow(avg_heart_rate / lthr, 2)*100)/3600,1)
 
-def calcular_curvas_entrenamiento(actividades, lthr=175):
+def calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0):
     """
     Modela las curvas de Banister / Coggan (CTL, ATL, TSB) día a día.
     
@@ -30,6 +30,9 @@ def calcular_curvas_entrenamiento(actividades, lthr=175):
     - TSB (Training Stress Balance / Forma): CTL - ATL.
       * TSB > 0: Estado descansado / frescura (ideal para competir: +5 a +20).
       * TSB < 0: Estado de fatiga / acumulación de carga.
+    - TSS (Training Stress Score): carga de entrenamiento de una actividad.
+
+    - ACWR (Acute:Chronic Workload Ratio): ATL / CTL, usado en prevención de lesiones.
     """
 
     if not actividades:
@@ -72,7 +75,8 @@ def calcular_curvas_entrenamiento(actividades, lthr=175):
             'tss': round(tss_hoy, 1), 
             'ctl': round(ctl, 1), 
             'atl': round(atl, 1), 
-            'tsb': round(tsb, 1)
+            'tsb': round(tsb, 1),
+            'acwr': round(atl / ctl, 2) if ctl >= ctl_minimo else None
         })
         dia_actual += timedelta(days=1)
 

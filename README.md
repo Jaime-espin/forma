@@ -10,7 +10,7 @@ FORMA is a self-hosted training tracker built for learning — not to replace St
 
 1. **Import** your full historical data from Strava (ZIP export), daily native `.fit` files via an automated drop folder (`data/incoming/`), and incremental syncs from **Intervals.icu** via its REST API.
 2. **Store** it cleanly in your own SQLite database with direct SQL (no ORM overhead), indexing streams (GPS, heart rate, cadence, altitude).
-3. **Analyse** training stress using the Banister impulse-response model (hrTSS, 42-day Chronic Training Load / Fitness, 7-day Acute Training Load / Fatigue, and Training Stress Balance / Form).
+3. **Analyse** training stress using the Banister impulse-response model (hrTSS, 42-day Chronic Training Load / Fitness, 7-day Acute Training Load / Fatigue, Training Stress Balance / Form, and EWMA ACWR injury-risk ratio).
 4. **Visualise** long-term progression in an interactive Performance Management Chart (PMC) and weekly multi-sport volume breakdowns.
 
 ### Tested on real-world data
@@ -44,7 +44,7 @@ forma/
 │   │   ├── intervals_importer.py
 │   │   ├── stream_importer.py
 │   │   └── utils.py
-│   ├── models/          # Banister training load models (TSS, CTL, ATL, TSB)
+│   ├── models/          # Banister training load models (TSS, CTL, ATL, TSB, ACWR)
 │   │   └── training_load.py
 │   └── routes/          # Flask blueprints (Dashboard, Activities, Details)
 │       └── activities.py
@@ -131,7 +131,7 @@ Open [http://localhost:5000](http://localhost:5000) in your browser.
 
 ## Testing
 
-The physiological load algorithms (Banister impulse-response models, TSS calculations, rest day decay), ingestion pipelines (CSV, FIT, Intervals.icu API), and Flask sync routes are covered with unit tests using Python's standard `unittest` framework:
+The physiological load algorithms (Banister impulse-response models, TSS calculations, ACWR, rest day decay), ingestion pipelines (CSV, FIT, Intervals.icu API), and Flask sync routes are covered with unit tests using Python's standard `unittest` framework:
 
 ```bash
 python3 -m unittest discover tests
@@ -141,8 +141,8 @@ python3 -m unittest discover tests
 
 ## Status
 
-MVP complete: Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite database with direct SQL, Banister training load model (hrTSS, CTL, ATL, TSB), and interactive performance dashboard.  
-See [`RESEARCH.md`](RESEARCH.md) for the scientific foundation and [`ROADMAP.md`](ROADMAP.md) for upcoming milestones (ACWR, heatmaps, AI coach).
+MVP complete: Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite database with direct SQL, Banister & ACWR training load models (hrTSS, CTL, ATL, TSB, ACWR), and interactive performance dashboard.  
+See [`RESEARCH.md`](RESEARCH.md) for the scientific foundation and [`ROADMAP.md`](ROADMAP.md) for upcoming milestones (heatmaps, AI coach).
 
 ---
 
