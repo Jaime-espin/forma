@@ -146,7 +146,7 @@
         {% for item in volumen %}
         <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                <span class="badge {% if 'carrera' in item.activity_type.lower() %}carrera{% elif 'bici' in item.activity_type.lower() or 'gravel' in item.activity_type.lower() %}bici{% elif 'esqu' in item.activity_type.lower() %}esqui{% endif %}">
+                <span class="badge {% if 'carrera' in item.activity_type.lower() or 'trail' in item.activity_type.lower() %}carrera{% elif 'bici' in item.activity_type.lower() or 'ciclismo' in item.activity_type.lower() or 'gravel' in item.activity_type.lower() or 'mtb' in item.activity_type.lower() %}bici{% elif 'esqu' in item.activity_type.lower() %}esqui{% endif %}">
                     {{ item.activity_type }}
                 </span>
                 <span style="font-size: 0.8rem; color: var(--muted);">{{ item.sesiones }} sesiones</span>
@@ -485,20 +485,34 @@
                 yAxisID: 'y1'
             });
 
-            // 2. Una línea con puntos por cada deporte principal
-            ['Carrera', 'Ciclismo', 'Trail Running'].forEach(dep => {
-                const cfg = configDeportes[dep];
-                const kmSerie = uniqueWeeks.map(w => {
-                    return sportMap[dep] && sportMap[dep][w] ? sportMap[dep][w].km : 0;
-                });
+            // 2. Dos líneas combinadas: Carrera + Trail por un lado y Ciclismo por otro
+            const seriesConjuntas = [
+                {
+                    label: 'Carrera + Trail (km)',
+                    cfg: configDeportes['Carrera'],
+                    data: uniqueWeeks.map(w => {
+                        const carreraKm = (sportMap['Carrera'] && sportMap['Carrera'][w] ? sportMap['Carrera'][w].km : 0) || 0;
+                        const trailKm = (sportMap['Trail Running'] && sportMap['Trail Running'][w] ? sportMap['Trail Running'][w].km : 0) || 0;
+                        return Math.round((carreraKm + trailKm) * 10) / 10;
+                    })
+                },
+                {
+                    label: 'Ciclismo (km)',
+                    cfg: configDeportes['Ciclismo'],
+                    data: uniqueWeeks.map(w => {
+                        return (sportMap['Ciclismo'] && sportMap['Ciclismo'][w] ? sportMap['Ciclismo'][w].km : 0) || 0;
+                    })
+                }
+            ];
 
+            seriesConjuntas.forEach(serie => {
                 datasets.push({
-                    label: `${dep} (km)`,
-                    data: kmSerie,
-                    borderColor: cfg.color,
-                    backgroundColor: cfg.bg,
+                    label: serie.label,
+                    data: serie.data,
+                    borderColor: serie.cfg.color,
+                    backgroundColor: serie.cfg.bg,
                     borderWidth: 2.5,
-                    pointBackgroundColor: cfg.color,
+                    pointBackgroundColor: serie.cfg.color,
                     pointBorderColor: '#ffffff',
                     pointBorderWidth: 1.5,
                     pointRadius: 4.5,

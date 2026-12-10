@@ -215,7 +215,7 @@ def obtener_volumen_semanal(num_semanas=16):
             strftime('%Y-W%W', start_date) as semana,
             min(date(start_date)) as inicio_semana,
             CASE 
-                WHEN activity_type IN ('Ciclismo', 'Gravel / MTB') THEN 'Ciclismo'
+                WHEN activity_type IN ('Ciclismo', 'Gravel / MTB', 'Gravel', 'MTB') THEN 'Ciclismo'
                 ELSE activity_type 
             END as deporte,
             count(*) as sesiones,

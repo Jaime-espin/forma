@@ -33,21 +33,55 @@ ACTIVIDAD = {
 'max_speed': 13.042, 'enhanced_avg_speed': 6.725, 'avg_speed': 6.725, 'max_power': 0, 'avg_power': 0, 
 'total_work': 0, 'normalized_power': 0}"""
 
+FIT_SPORTS_MAP = {
+    'hiking': 'Senderismo',
+    'walking': 'Caminata',
+    'swimming': 'Natación',
+    'alpine_skiing': 'Esquí alpino',
+    'cross_country_skiing': 'Esquí de fondo',
+    'kayaking': 'Kayak',
+    'paddling': 'Piragüa',
+    'tennis': 'Tenis',
+    'soccer': 'Fútbol',
+    'basketball': 'Baloncesto',
+    'rowing': 'Remo',
+    'mountaineering': 'Alpinismo',
+    'rock_climbing': 'Escalada',
+    'e_biking': 'E-Bike',
+}
+
 def deducir_tipo_deporte(sport, sub_sport):
-    sub_sport = sub_sport.lower() if isinstance(sub_sport, str) else ''
-    
-    if sport == 'running':
-        if 'offroad' in sub_sport:
+    sport_norm = sport.lower() if isinstance(sport, str) else sport
+    sub_norm = sub_sport.lower() if isinstance(sub_sport, str) else ''
+
+    if sport_norm == 'running':
+        if 'trail' in sub_norm or 'offroad' in sub_norm:
             return 'Trail Running'
         return 'Carrera'
-    
-    if sport == 'cycling':
-        if 'gravel' in sub_sport:
+
+    if sport_norm == 'cycling':
+        if 'gravel' in sub_norm:
             return 'Gravel'
-        elif 'mtb' in sub_sport:
+        if 'mtb' in sub_norm or 'mountain' in sub_norm:
             return 'MTB'
         return 'Ciclismo'
-    
+
+    if sport_norm == 'training':
+        if 'strength' in sub_norm:
+            return 'Entrenamiento con pesas'
+        if 'yoga' in sub_norm:
+            return 'Yoga'
+        return 'Entrenamiento'
+
+    # Códigos numéricos recientes del Garmin FIT SDK (fitparse 1.2.0 no los traduce)
+    if sport_norm == 64:
+        if sub_sport == 85:
+            return 'Pádel'
+        return 'Deportes de raqueta'
+
+    if sport_norm in FIT_SPORTS_MAP:
+        return FIT_SPORTS_MAP[sport_norm]
+
     if isinstance(sport, str) and sport:
         return sport
     return f'Deporte desconocido ({sport})' if sport is not None else 'Deporte desconocido'

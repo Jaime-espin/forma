@@ -10,10 +10,15 @@ from app.ingesta import fit_importer
 
 class IncomingImportTests(unittest.TestCase):
     def test_numeric_and_missing_sport_values(self):
-        self.assertEqual(fit_importer.deducir_tipo_deporte(64, 85), 'Deporte desconocido (64)')
+        self.assertEqual(fit_importer.deducir_tipo_deporte(64, 85), 'Pádel')
+        self.assertEqual(fit_importer.deducir_tipo_deporte(999, None), 'Deporte desconocido (999)')
         self.assertEqual(fit_importer.deducir_tipo_deporte('cycling', 85), 'Ciclismo')
         self.assertEqual(fit_importer.deducir_tipo_deporte(None, None), 'Deporte desconocido')
         self.assertEqual(fit_importer.deducir_tipo_deporte('cycling', 'GRAVEL_CYCLING'), 'Gravel')
+        self.assertEqual(fit_importer.deducir_tipo_deporte('cycling', 'mountain'), 'MTB')
+        self.assertEqual(fit_importer.deducir_tipo_deporte('running', 'trail'), 'Trail Running')
+        self.assertEqual(fit_importer.deducir_tipo_deporte('hiking', None), 'Senderismo')
+        self.assertEqual(fit_importer.deducir_tipo_deporte('training', 'strength_training'), 'Entrenamiento con pesas')
 
     def test_existing_archive_and_retry_do_not_duplicate_streams(self):
         with tempfile.TemporaryDirectory() as root:
