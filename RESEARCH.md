@@ -130,11 +130,50 @@ It is important to be honest about what these models cannot capture:
 
 - **Individual variation** is large. The 42/7 day windows are averages; some athletes recover faster, some slower.
 - **Sleep, nutrition, life stress** are invisible to the model. An athlete with a perfect TSB can still perform poorly if they slept four hours.
-- **Sport specificity** is ignored. Running fatigue and cycling fatigue use different muscle groups; a model that sums TSS across sports will overestimate accumulated fatigue.
-- **Non-linear responses** are not captured. The model assumes linearity, but training adaptations are not linear — especially at extreme loads.
-- **Injury risk** is not modelled. ACWR (Acute:Chronic Workload Ratio) is a separate model better suited for predicting injury risk, particularly for running-related load spikes.
+- **Sport specificity is ignored.** Running/trail fatigue and cycling fatigue stress completely different tissues. Cardiovascular `hrTSS` captures metabolic stress across all sports, but summing cycling and running load in a single `ACWR` creates both *false positives* (high cycling volume raising risk alarms even with zero impact) and *false negatives* (sudden running/downhill spikes masked by a large cycling CTL base).
+- **Injury risk & lack of variation.** Acute load spikes and repetitive, non-varied training days require dedicated models: **EWMA ACWR** isolated to impact sports, **Monotony & Strain** (Foster), plus subjective/objective recovery tracking.
 
 These limitations are why more sophisticated tools exist (HRV monitoring, lactate testing, performance testing) and why platforms like Intervals.icu allow users to customise the time constants.
+
+---
+
+## Mechanical Impact Load & ACWR (Standard 7 / 28-Day EWMA)
+
+To separate metabolic fitness from musculoskeletal tissue stress, FORMA models **mechanical impact load** exclusively on impact disciplines (`Carrera`, `Trail Running`), excluding non-impact cross-training (`Ciclismo`, `Gravel`, `MTB`, swimming, strength, hiking/walking).
+
+### Equivalent Impact Load (Downhill Eccentric Weighting)
+Running uphill is mainly concentric and metabolically expensive, whereas running downhill forces quadriceps and calves into **eccentric braking contractions**, driving structural muscle damage, tendon strain, and delayed-onset muscle soreness disproportionate to heart rate. We model daily mechanical stress using equivalent impact kilometers:
+
+$$\text{ImpactLoad} = \frac{\text{Distance (m)}}{1000} + k_{\text{descent}} \cdot \frac{\text{Elevation Loss (m)}}{100}$$
+
+### Why 7 / 28-Day EWMA is the Standard for ACWR
+While Coggan's metabolic **CTL/ATL** uses `42` and `7` days to track slow aerobic adaptations, the established sports-science standard for injury-risk **ACWR** (Gabbett, 2016; Williams et al., 2017) compares a **7-day acute window** against a **28-day chronic window** (4 microcycles):
+
+- **Tissue tolerance decays faster than aerobic fitness** after a layoff, so a 28-day chronic baseline detects return-to-running overload spikes better than 42 days.
+- **Why EWMA over simple rolling averages:** Williams et al. (2017) demonstrated that simple 7d/28d rolling averages treat a workout 27 days ago equally to yesterday and suffer from mathematical *coupling* artifacts. Exponential weighting ($\lambda_a = \frac{2}{N+1}$ or $1 - e^{-1/\tau}$) weights recent impact properly:
+  - `0.80 – 1.30`: Sweet Spot (progressive adaptation, low injury risk)
+  - `1.30 – 1.50`: Caution zone (rapid spike)
+  - `> 1.50`: High overload / injury-risk zone
+
+---
+
+## Training Monotony & Strain (Foster, 1998)
+
+Even when weekly volume stays moderate, doing the same load every single day without easy/rest variation drives overtraining and illness. Carl Foster (1998) quantified this across each 7-day rolling window (including rest days as `0.0`):
+
+$$\text{Monotony} = \frac{\mu_{\text{7d}}}{\sigma_{\text{7d}}} \qquad \text{Strain} = \left(\sum_{i=1}^{7} L_i\right) \times \text{Monotony}$$
+
+Where $\mu_{\text{7d}}$ is the 7-day mean daily load and $\sigma_{\text{7d}}$ is the 7-day standard deviation. A **Monotony > 2.0** indicates insufficient day-to-day load polarization and flags increased illness/overuse risk.
+
+---
+
+## Benchmark Efficiency & Readiness (Phases 2–4 Foundation)
+
+Inspired by Andreas Almgren's block-testing methodology (isolating a single variable over 4–6 week blocks), per-second streams and daily wellness bridge the gap between external load and internal response:
+
+- **Efficiency Factor (EF):** $\text{GAP speed} / HR_{\text{avg}}$ across repeatable `#benchmark` sessions.
+- **Cardiac Decoupling (`Pa:Hr`):** percentage drift between the first-half and second-half EF of a steady effort ($< 5\%$ indicates solid aerobic durability).
+- **Subjective + Objective Readiness:** combining morning HRV/RHR/sleep with 10-second post-run RPE (`1–10`) and localized soreness (`0–3`) to catch hidden fatigue before tissue pain turns into injury.
 
 ---
 
@@ -162,6 +201,9 @@ The goal is not just to replicate what commercial platforms do. It is to underst
 
 - Banister, E.W. (1991). *Modeling elite athletic performance*. In H. Green, J. McDougal, & H. Wenger (Eds.), *Physiological Testing of Elite Athletes*. Human Kinetics.
 - Coggan, A. (2003). *The Science of the Performance Manager*. TrainingPeaks. → [Article](https://www.trainingpeaks.com/learn/articles/the-science-of-the-performance-manager/)
+- Foster, C. (1998). *Monitoring training in athletes with reference to overtraining syndrome*. Medicine & Science in Sports & Exercise, 30(7), 1164–1168.
+- Gabbett, T.J. (2016). *The training—injury prevention paradox: should athletes be training smarter and harder?* British Journal of Sports Medicine, 50(5), 273–280.
+- Williams, S., West, S., Cross, M.J., & Stokes, K.A. (2017). *Better way to determine the acute:chronic workload ratio?* British Journal of Sports Medicine, 51(3), 209–210.
 - Bourdon, P.C. et al. (2017). *Monitoring Athlete Training Loads: Consensus Statement*. International Journal of Sports Physiology and Performance.
 - Busso, T. (2003). *Variable dose-response relationship between exercise training and performance*. Medicine & Science in Sports & Exercise.
 - [Intervals.icu — Fitness/Fatigue documentation](https://forum.intervals.icu/t/fitness-fatigue-and-form/63)

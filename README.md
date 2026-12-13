@@ -1,17 +1,17 @@
 # FORMA
 
-**Personal training-data lab.** Pulls activity history from Strava and native FIT files, applies scientific fitness and fatigue impulse-response models to your own data, and grows toward an AI coach. Data layer first.
+**Personal training-data lab & decision system.** Pulls activity history from Strava and Intervals.icu (COROS), isolates cardiovascular vs. mechanical load, tracks subjective readiness and benchmark efficiency, and supports structured 4–6 week training blocks.
 
 ---
 
 ## What it does
 
-FORMA is a self-hosted training tracker built for learning — not to replace Strava, but to own your data and understand the physiological science behind endurance training.
+FORMA is a self-hosted training decision lab built around a hybrid architecture and a data-driven methodology (inspired by Andreas Almgren's block-based approach): **Intervals.icu** acts as the automated ETL and raw telemetry layer, while **FORMA** serves as a minimalist decision cockpit where every metric must pass the *decision test* .
 
-1. **Import** your full historical data from Strava (ZIP export), daily native `.fit` files via an automated drop folder (`data/incoming/`), and incremental syncs from **Intervals.icu** via its REST API.
-2. **Store** it cleanly in your own SQLite database with direct SQL (no ORM overhead), indexing streams (GPS, heart rate, cadence, altitude).
-3. **Analyse** training stress using the Banister impulse-response model (hrTSS, 42-day Chronic Training Load / Fitness, 7-day Acute Training Load / Fatigue, Training Stress Balance / Form, and EWMA ACWR injury-risk ratio).
-4. **Visualise** long-term progression in an interactive Performance Management Chart (PMC) and weekly multi-sport volume breakdowns.
+1. **Import** historical Strava exports (ZIP), local `.fit` files (`data/incoming/`), and automated incremental syncs via the **Intervals.icu** REST API.
+2. **Store** structured activities and per-second telemetry streams (GPS, heart rate, cadence, altitude) in SQLite with direct SQL (no ORM overhead).
+3. **Separate & Analyse** physiological load using Banister/Coggan models (`hrTSS`, `CTL`, `ATL`, `TSB`, `EWMA ACWR`) alongside isolated mechanical impact stress, weekly **Monotony & Strain** (Foster), and benchmark efficiency metrics.
+4. **Decide** with block-level context (4–6 week single-variable training blocks), subjective/wellness tracking (HRV, RHR, sleep, RPE, localized soreness), and an actionable injury-prevention dashboard.
 
 ### Tested on real-world data
 
@@ -141,13 +141,21 @@ python3 -m unittest discover tests
 
 ## Status
 
-MVP complete: Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite database with direct SQL, Banister & ACWR training load models (hrTSS, CTL, ATL, TSB, ACWR), and interactive performance dashboard.  
-See [`RESEARCH.md`](RESEARCH.md) for the scientific foundation and [`ROADMAP.md`](ROADMAP.md) for upcoming milestones (heatmaps, AI coach).
+- **Live foundation:** Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite with direct SQL, cardiovascular load models (`hrTSS`, `CTL`, `ATL`, `TSB`, `EWMA ACWR`), and interactive performance dashboard.
+- **Active focus (Decision System Pivot):**
+  - *Phase 1:* Isolated mechanical/impact load (`Carrera` + `Trail Running` with downhill weighting), mechanical ACWR, and weekly Foster Monotony & Strain.
+  - *Phase 2:* `daily_wellness` (Intervals.icu `/wellness` sync) + fast post-session RPE & soreness log.
+  - *Phase 3:* Stream-based benchmark comparator (GAP Efficiency Factor & Pa:Hr cardiac decoupling).
+  - *Phase 4:* 4–6 week single-variable training blocks + 3-signal injury-prevention traffic light.
+  *(Heatmaps and AI coach features are deferred until the physiological and decision layers are validated).*
+
+See [`RESEARCH.md`](RESEARCH.md) for the scientific foundation and [`ROADMAP.md`](ROADMAP.md) for the phased engineering plan.
 
 ---
 
 ## Why this project
 
-- **Learn by building:** data pipelines → mathematical modeling → applied AI, in that order.
+- **Learn by building:** data pipelines → physiological & mechanical modeling → decision-driven experimentation.
+- **Decision test first:** no vanity charts; only metrics that change tomorrow's training decision.
 - **Own your data:** no third-party lock-in, no paywalled analytics, offline-first.
 - **Portfolio:** an end-to-end engineering project demonstrating data pipeline robustness, direct database querying, and domain-specific modeling.

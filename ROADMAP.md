@@ -1,6 +1,6 @@
 # FORMA — Roadmap
 
-> Personal training-data lab. Pulls activity history from Strava, applies fitness and fatigue models to your own data, and grows toward an AI coach. Data layer first.
+> Sistema central de toma de decisiones de entrenamiento (enfoque híbrido guiado por datos, estilo Andreas Almgren). **Intervals.icu** actúa como capa ETL de telemetría; **FORMA** aísla variables por bloques, separa carga cardiovascular vs. mecánica y cruza recuperación y eficiencia bajo el *test de la decisión* (*si este dato cambia mañana, ¿modifica mi entrenamiento?*).
 
 ---
 
@@ -10,9 +10,9 @@
 |---|---|
 | Lenguaje | Python |
 | Framework web | Flask |
-| Base de datos | SQLite + SQL directo |
-| Frontend | Simple y funcional — generado con asistencia de IA, sin protagonismo |
-| Ingesta de datos | Export ZIP de Strava (histórico) · Drop Folder `.fit` · API REST de Intervals.icu (sync diaria con COROS) |
+| Base de datos | SQLite + SQL directo (sin ORM) |
+| Frontend | Minimalista y accionable ("Excel vitaminado") — centrado en decisiones, sin protagonismo visual |
+| Ingesta de datos | Export ZIP de Strava (histórico) · Drop Folder `.fit` · API REST de Intervals.icu (ETL diaria con COROS) |
 
 ---
 
@@ -60,26 +60,48 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 
 ---
 
-## Backlog — Features futuras (post-MVP)
+## Plan activo — Pivote a sistema de decisión (orden estricto)
 
-### Métricas avanzadas de carga (post-MVP)
-- [x] ACWR (Acute:Chronic Workload Ratio) para estimar picos de carga y riesgo de lesión
+### Fase 1: Carga mecánica separada + Monotonía y Strain (`app/models/training_load.py`)
+- [ ] Añadir columna `elevation_loss REAL` a `activities`, actualizar ingesta (`csv_importer.py`, `fit_importer.py`, `database.py`) y migrar histórico
+- [ ] Implementar carga mecánica / impacto filtrada a `Carrera` y `Trail Running` (ponderando distancia + desnivel negativo) con su propio ACWR aislado del ciclismo/otros deportes
+- [ ] Implementar cálculo semanal de **Monotonía** ($\mu / \sigma$, alerta $> 2.0$) y **Strain** (modelo de Foster)
+- [ ] Cubrir toda la nueva lógica matemática y de ingesta con tests en `tests/`
+
+### Fase 2: Capa de recuperación y sensaciones (`app/database/` + `app/ingesta/intervals_importer.py` + `app/routes/`)
+- [ ] Crear tabla `daily_wellness` y sincronizar endpoint `/wellness` de Intervals.icu (HRV, pulso en reposo, horas de sueño)
+- [ ] Añadir registro post-sesión rápido (10 s) en Flask para **RPE (1–10)** y **molestia localizada (0–3 + zona/nota breve)**
+
+### Fase 3: Comparador de sesiones benchmark (`app/models/benchmarks.py`)
+- [ ] Analizar *streams* en SQLite de sesiones repetibles etiquetadas (ej. `#benchmark`, `#umbral`)
+- [ ] Calcular **Factor de Eficiencia** (velocidad ajustada a pendiente / FC media) y **desacoplamiento cardíaco (`Pa:Hr`)**
+- [ ] Vista comparativa limpia de las últimas 4–6 repeticiones de un mismo *benchmark* (fecha, ritmo/GAP, FC media, eficiencia, RPE y wellness al día siguiente)
+
+### Fase 4: Bloques de entrenamiento y Semáforo anti-lesión (`app/database/` + `templates/`)
+- [ ] Crear tabla `training_blocks` (fecha inicio/fin, duración 4–6 semanas, **1 única hipótesis/variable a probar**)
+- [ ] Rediseñar la cabecera del dashboard principal con un **semáforo accionable de 3 señales** antes del PMC:
+  1. Estado del ACWR de carga mecánica / impacto
+  2. Monotonía semanal (aviso si supera `2.0`)
+  3. Alerta de molestia localizada o deriva cardíaca / HRV
+
+---
+
+## Backlog pospuesto (aparcado hasta validar Fases 1–4)
+
+### Métricas avanzadas adicionales
+- [x] ACWR global (Acute:Chronic Workload Ratio) cardiovascular para picos de carga
 - [ ] Soporte para hrTSS zonal por tiempo en zonas o rTSS basado en ritmo
 
-### Heatmap personal
+### Heatmap personal *(pospuesto)*
 - [ ] Acumular puntos GPS de todos los streams en una cuadrícula de coordenadas
 - [ ] Renderizar el heatmap sobre OpenStreetMap (librería Folium o Leaflet.js)
 - [ ] Filtrar heatmap por disciplina (carrera, bicicleta, trail...)
 
-### IA — Recomendación diaria
-- [ ] Basada en TSB/CTL/ATL actuales, sugerir si descansar, rodar suave o entrenar fuerte
-- [ ] Similar al "Training Readiness" de Garmin, pero con tus propios datos y tu propia lógica
+### IA — Recomendación diaria y Asistente *(pospuesto)*
+- [ ] Recomendación diaria basada en carga mecánica, TSB/ACWR, wellness y molestias
+- [ ] Chat con LLM que lee historial, bloques y benchmarks y responde como entrenador
 
-### IA — Asistente/entrenador
-- [ ] Chat con LLM que lee tu historial y métricas y responde como un entrenador
-- [ ] Planificación de semanas de entrenamiento basada en objetivos
-
-### Integración con API de Strava
+### Integración directa con API de Strava *(pospuesto)*
 - [ ] OAuth 2.0 para usuarios con suscripción premium
 - [ ] Sync incremental: solo actividades nuevas desde la última sincronización
 
@@ -92,9 +114,10 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 | Flask | FastAPI | Ya conocido; el problema interesante son los datos, no el framework |
 | SQLite primero | PostgreSQL | Cero fricción de setup; migración futura enseña algo valioso |
 | SQL directo | SQLAlchemy | Ya domina SQL; menos magia, más control |
-| Export ZIP + Intervals.icu API | API de Strava | La API de Strava requiere suscripción de pago; Intervals.icu conecta gratis con COROS y expone el `.fit` original vía REST |
+| Export ZIP + Intervals.icu API | API de Strava | La API de Strava requiere suscripción de pago; Intervals.icu actúa como ETL gratuita desde COROS y expone `.fit` y `/wellness` vía REST |
 | Streams bajo demanda | Importación masiva previa | Evita procesar 2M+ puntos de golpe; los datos se cachean en BD al primer acceso |
-| Frontend generado con IA | Frontend artesanal | El proyecto muestra valor en datos y algoritmos, no en diseño UI |
+| Arquitectura híbrida + Test de la decisión | Añadir features visuales sin impacto | Cada métrica debe responder a «si cambia mañana, ¿modifica mi entrenamiento?»; evita parálisis y sobre-ingeniería |
+| Frontend generado con IA | Frontend artesanal | El proyecto muestra valor en datos, fisiología y toma de decisiones, no en diseño UI |
 
 ---
 
