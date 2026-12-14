@@ -69,8 +69,8 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 - [x] Cubrir toda la nueva lógica matemática y de ingesta con tests en `tests/`
 
 ### Fase 2: Capa de recuperación y sensaciones (`app/database/` + `app/ingesta/intervals_importer.py` + `app/routes/`)
-- [ ] Crear tabla `daily_wellness` y sincronizar endpoint `/wellness` de Intervals.icu (HRV, pulso en reposo, horas de sueño)
-- [ ] Añadir registro post-sesión rápido (10 s) en Flask para **RPE (1–10)** y **molestia localizada (0–3 + zona/nota breve)**
+- [x] Crear tabla `daily_wellness` y sincronizar endpoint `/wellness` de Intervals.icu (HRV, pulso en reposo, FC nocturna, horas de sueño)
+- [x] Añadir registro post-sesión rápido (10 s) en Flask para **RPE (1–10)** y **molestia localizada (`0–3` + `soreness_note`)**
 
 ### Fase 3: Comparador de sesiones benchmark (`app/models/benchmarks.py`)
 - [ ] Analizar *streams* en SQLite de sesiones repetibles etiquetadas (ej. `#benchmark`, `#umbral`)

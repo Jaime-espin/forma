@@ -77,6 +77,60 @@ class IntervalsImporterTests(unittest.TestCase):
                     self.assertEqual(fila, ('Rodaje Suave', 'Carrera'))
                     self.assertEqual(conn.execute('SELECT COUNT(*) FROM streams WHERE activity_id = 99').fetchone()[0], 1)
 
+    def test_transformar_wellness_convierte_sueno_y_nulos(self):
+        raw = {
+            'id': '2026-12-01',
+            'hrv': 66.0,
+            'restingHR': 57,
+            'avgSleepingHR': 59.0,
+            'sleepSecs': 32040,
+            'comments': None,
+        }
+        res = intervals_importer.transformar_wellness(raw)
+        self.assertEqual(res['date'], '2026-12-01')
+        self.assertEqual(res['hrv'], 66.0)
+        self.assertEqual(res['resting_hr'], 57)
+        self.assertEqual(res['avg_sleeping_hr'], 59.0)
+        self.assertEqual(res['sleep_hours'], 8.9)
+        self.assertIsNone(res['notes'])
+
+        vacio = intervals_importer.transformar_wellness({'id': '2026-12-02', 'sleepSecs': None})
+        self.assertIsNone(vacio['sleep_hours'])
+
+    def test_sincronizar_wellness_filtra_vacios_y_hace_upsert(self):
+        # Día 1 ya existía con una nota manual; llega actualizado sin comments (no debe borrar la nota)
+        # Día 2 viene vacío (solo ctl/atl) -> debe ignorarse
+        payload = json.dumps([
+            {'id': '2026-12-10', 'hrv': 65.0, 'restingHR': 55, 'avgSleepingHR': 56.0, 'sleepSecs': 28800, 'comments': None},
+            {'id': '2026-12-11', 'ctl': 50.0, 'hrv': None, 'restingHR': None, 'sleepSecs': None, 'comments': None},
+        ]).encode('utf-8')
+
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(database, 'DB_PATH', os.path.join(root, 'test.db')):
+                database.crear_tablas()
+                database.upsert_wellness([{
+                    'date': '2026-12-10',
+                    'hrv': 60.0,
+                    'resting_hr': 58,
+                    'avg_sleeping_hr': 58.0,
+                    'sleep_hours': 7.5,
+                    'notes': 'Nota manual previa',
+                }])
+
+                with patch.object(intervals_importer, 'cargar_api_key', return_value='k'), \
+                     patch.object(intervals_importer, '_hacer_peticion', return_value=payload) as mock_req:
+                    actualizados = intervals_importer.sincronizar_wellness()
+
+                self.assertEqual(actualizados, 1)
+                # Debe pedir desde 2026-12-07 (3 días antes de 2026-12-10)
+                self.assertIn('oldest=2026-12-07', mock_req.call_args[0][0])
+
+                reciente = database.obtener_wellness_reciente(dias=5)
+                self.assertEqual(len(reciente), 1)
+                self.assertEqual(reciente[0]['hrv'], 65.0)
+                self.assertEqual(reciente[0]['sleep_hours'], 8.0)
+                self.assertEqual(reciente[0]['notes'], 'Nota manual previa')
+
 
 if __name__ == '__main__':
     unittest.main()

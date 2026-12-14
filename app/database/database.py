@@ -30,14 +30,20 @@ def crear_tablas():
             stream_filename TEXT,
             description TEXT,
             imported_at TEXT NOT NULL,
+            rpe INTEGER, 
+            soreness INTEGER, 
+            soreness_note TEXT,
             UNIQUE(id)
         )
     ''')
 
+    nuevas_columnas = {'elevation_loss': 'REAL', 'rpe': 'INTEGER', 'soreness': 'INTEGER', 'soreness_note': 'TEXT'}
+
     cursor.execute('PRAGMA table_info(activities)')
     columnas = {fila[1] for fila in cursor.fetchall()}
-    if 'elevation_loss' not in columnas:
-        cursor.execute('ALTER TABLE activities ADD COLUMN elevation_loss REAL')
+    for columna, tipo in nuevas_columnas.items():
+        if columna not in columnas:
+            cursor.execute(f'ALTER TABLE activities ADD COLUMN {columna} {tipo}')
 
     # Crear tabla de sesiones de streams
     cursor.execute('''
@@ -73,6 +79,19 @@ def crear_tablas():
             status TEXT NOT NULL,
             notes TEXT
         )
+    ''')
+
+    # Crear tabla de daily wellnes
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS daily_wellness (
+        date TEXT PRIMARY KEY NOT NULL,
+        hrv REAL,
+        resting_hr INTEGER,
+        avg_sleeping_hr REAL,
+        sleep_hours REAL,
+        notes TEXT,
+        imported_at TEXT NOT NULL
+    )
     ''')
 
     conn.commit()
@@ -245,6 +264,65 @@ def obtener_ultima_fecha_actividad():
     fila = cursor.fetchone()
     conn.close()
     return fila[0] if fila and fila[0] else None
+
+def upsert_wellness(registros):
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    imported_at = datetime.now().isoformat(timespec='seconds')
+    for registro in registros:
+        cursor.execute('''
+            INSERT INTO daily_wellness (
+                date, hrv, resting_hr, avg_sleeping_hr, sleep_hours, notes, imported_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(date) DO UPDATE SET
+                hrv = excluded.hrv,
+                resting_hr = excluded.resting_hr,
+                avg_sleeping_hr = excluded.avg_sleeping_hr,
+                sleep_hours = excluded.sleep_hours,
+                notes = COALESCE(excluded.notes, daily_wellness.notes),
+                imported_at = excluded.imported_at
+        ''', (
+            registro['date'],
+            registro.get('hrv'),
+            registro.get('resting_hr'),
+            registro.get('avg_sleeping_hr'),
+            registro.get('sleep_hours'),
+            registro.get('notes'),
+            imported_at,
+        ))
+    conn.commit()
+    conn.close()
+
+def obtener_ultima_fecha_wellness():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('SELECT MAX(date) FROM daily_wellness')
+    fila = cursor.fetchone()
+    conn.close()
+    return fila[0] if fila and fila[0] else None
+
+def obtener_wellness_reciente(dias=30):
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT * FROM daily_wellness
+        ORDER BY date DESC LIMIT ?
+    ''', (dias,))
+    registros = [dict(fila) for fila in cursor.fetchall()]
+    conn.close()
+    return registros
+
+def actualizar_feedback_actividad(activity_id, rpe, soreness, soreness_note):
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE activities
+        SET rpe = ?, soreness = ?, soreness_note = ?
+        WHERE id = ?
+    ''', (rpe, soreness, soreness_note, activity_id))
+    conn.commit()
+    conn.close()
 
 if __name__ == '__main__':
     crear_tablas()

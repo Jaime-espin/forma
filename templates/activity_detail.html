@@ -97,6 +97,86 @@
     </div>
 </div>
 
+<!-- Registro rápido post-sesión (RPE y molestia) -->
+<div style="background-color: var(--surface); padding: 1.25rem 1.5rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
+        <h3 style="margin: 0; font-size: 1.05rem; color: var(--text);">Feedback post-sesión</h3>
+        <span style="font-size: 0.8rem; color: var(--muted);">Registro rápido (10 s) para cruzar carga externa con sensaciones</span>
+    </div>
+
+    <form action="/activities/{{ actividad.id }}/feedback" method="post" style="display: flex; flex-direction: column; gap: 1rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; align-items: start;">
+            <!-- Selector RPE 1-10 -->
+            <div>
+                <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.45rem;">RPE (Esfuerzo percibido 1–10)</div>
+                <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+                    {% for n in range(1, 11) %}
+                    <label class="pill-choice">
+                        <input type="radio" name="rpe" value="{{ n }}" {% if actividad.rpe == n %}checked{% endif %}>
+                        <span>{{ n }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Selector Molestia 0-3 -->
+            <div>
+                <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.45rem;">Molestia localizada (0–3)</div>
+                <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                    {% for val, texto in [(0, '0 · Nada'), (1, '1 · Leve'), (2, '2 · Aviso'), (3, '3 · Dolor')] %}
+                    <label class="pill-choice">
+                        <input type="radio" name="soreness" value="{{ val }}" {% if actividad.soreness == val %}checked{% endif %}>
+                        <span>{{ texto }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Zona / nota breve + Guardar -->
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+            <input
+                type="text"
+                name="soreness_note"
+                value="{{ actividad.soreness_note or '' }}"
+                placeholder="Zona / nota breve (ej. aquiles izq tirante al inicio)"
+                style="flex: 1; min-width: 240px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.55rem 0.75rem; font-size: 0.9rem;"
+            >
+            <button type="submit" style="background: var(--primary); color: #0f172a; border: none; border-radius: 6px; padding: 0.55rem 1.15rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
+                Guardar feedback
+            </button>
+        </div>
+    </form>
+</div>
+
+<style>
+    .pill-choice input {
+        display: none;
+    }
+    .pill-choice span {
+        display: inline-block;
+        padding: 0.32rem 0.65rem;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--muted);
+        font-size: 0.85rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .pill-choice span:hover {
+        color: var(--text);
+        border-color: var(--primary);
+    }
+    .pill-choice input:checked + span {
+        background: rgba(56, 189, 248, 0.18);
+        border-color: var(--primary);
+        color: var(--primary);
+        font-weight: 700;
+    }
+</style>
+
 <!-- Gráfica de Telemetría (Streams) -->
 <div style="background-color: var(--surface); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border);">
     <h3 style="margin: 0 0 1rem 0; font-size: 1.1rem; color: var(--text);">Telemetría (Frecuencia Cardíaca y Altitud)</h3>

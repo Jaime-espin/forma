@@ -1,10 +1,10 @@
 from flask import Blueprint, render_template, request, redirect, url_for
-from app.database.database import obtener_actividades, obtener_actividad_por_id, obtener_streams_actividad
+from app.database.database import actualizar_feedback_actividad, obtener_actividades, obtener_actividad_por_id, obtener_streams_actividad
 from app.ingesta.stream_importer import importar_stream_actividad
 from app.database.database import obtener_actividades_cronologicas, obtener_resumen_volumen, obtener_volumen_semanal
 from app.models.training_load import calcular_curvas_entrenamiento
 from app.ingesta.fit_importer import sincronizar_incoming
-from app.ingesta.intervals_importer import sincronizar_intervals
+from app.ingesta.intervals_importer import sincronizar_intervals, sincronizar_wellness
 
 # 1. Definimos el Blueprint
 # 'activities': nombre interno del blueprint
@@ -37,7 +37,8 @@ def sincronizar():
     try:
         sincronizar_incoming()
         importadas = sincronizar_intervals()
-        mensaje = f'Sincronización completada: {importadas} actividades nuevas desde Intervals.icu.'
+        wellness_importadas = sincronizar_wellness()
+        mensaje = f'Sincronización completada: {importadas} actividades y {wellness_importadas} registros de wellness desde Intervals.icu.'
         estado = 'ok'
     except Exception as e:
         mensaje = f'Error al sincronizar: {e}'
@@ -108,3 +109,17 @@ def detalle_actividad(activity_id):
         chart_alt=chart_alt
     )
 
+@activities_bp.route('/activities/<int:activity_id>/feedback', methods=['POST'])
+def feedback_actividad(activity_id):
+    if not obtener_actividad_por_id(activity_id):
+        return "Actividad no encontrada", 404
+
+    rpe = request.form.get('rpe', type=int)
+    soreness = request.form.get('soreness', type=int)
+    soreness_note = (request.form.get('soreness_note') or '').strip() or None
+
+    if (rpe is not None and not (1 <= rpe <= 10)) or (soreness is not None and not (0 <= soreness <= 3)):
+        return redirect(url_for('activities.detalle_actividad', activity_id=activity_id, sync_msg='Valores de feedback fuera de rango', sync_status='error'))
+    else:
+        actualizar_feedback_actividad(activity_id, rpe, soreness, soreness_note)
+        return redirect(url_for('activities.detalle_actividad', activity_id=activity_id, sync_msg='Feedback guardado.', sync_status='ok'))

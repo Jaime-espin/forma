@@ -4,8 +4,9 @@ import json
 import os
 import urllib.error
 import urllib.request
+from datetime import date, timedelta
 
-from app.database.database import insertar_actividades, obtener_ultima_fecha_actividad
+from app.database.database import insertar_actividades, obtener_ultima_fecha_actividad, obtener_ultima_fecha_wellness, upsert_wellness
 from app.ingesta.fit_importer import parsear_fit_bytes
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -118,6 +119,48 @@ def sincronizar_intervals():
     print('Actividades importadas desde Intervals.icu:', importadas)
     return importadas
 
+def transformar_wellness(item):
+    sleep_secs = item.get('sleepSecs')
+    return {
+        'date': item.get('id'),
+        'hrv': item.get('hrv'),
+        'resting_hr': item.get('restingHR'),
+        'avg_sleeping_hr': item.get('avgSleepingHR'),
+        'sleep_hours': round(sleep_secs / 3600.0, 2) if sleep_secs is not None else None,
+        'notes': item.get('comments'),
+    }
+
+def sincronizar_wellness(dias_iniciales=90):
+    api_key = cargar_api_key()
+    if not api_key:
+        print('Aviso: INTERVALS_API_KEY no encontrada en entorno ni en .env')
+        return 0
+
+    hoy = date.today()
+    ultima_fecha = obtener_ultima_fecha_wellness()
+    if ultima_fecha is not None:
+        oldest = (date.fromisoformat(ultima_fecha) - timedelta(days=3)).isoformat()
+    else:
+        oldest = (hoy - timedelta(days=dias_iniciales)).isoformat()
+
+    newest = hoy.isoformat()
+
+    wellness_url = f'{API_BASE}/athlete/0/wellness?oldest={oldest}&newest={newest}'
+    datos = json.loads(_hacer_peticion(wellness_url, api_key).decode('utf-8'))
+
+    registros = []
+    for item in datos:
+        registro = transformar_wellness(item)
+        if registro['date'] is not None and any(v is not None for v in (registro['hrv'], registro['resting_hr'], registro['avg_sleeping_hr'], registro['sleep_hours'], registro['notes'])):
+            registros.append(registro)
+
+    if registros:
+        upsert_wellness(registros)
+        return len(registros)
+    
+    print('Aviso: No hay registros de wellness para importar')
+    return 0
 
 if __name__ == '__main__':
     sincronizar_intervals()
+    sincronizar_wellness()
