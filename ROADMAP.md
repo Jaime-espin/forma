@@ -63,10 +63,10 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 ## Plan activo — Pivote a sistema de decisión (orden estricto)
 
 ### Fase 1: Carga mecánica separada + Monotonía y Strain (`app/models/training_load.py`)
-- [ ] Añadir columna `elevation_loss REAL` a `activities`, actualizar ingesta (`csv_importer.py`, `fit_importer.py`, `database.py`) y migrar histórico
-- [ ] Implementar carga mecánica / impacto filtrada a `Carrera` y `Trail Running` (ponderando distancia + desnivel negativo) con su propio ACWR aislado del ciclismo/otros deportes
-- [ ] Implementar cálculo semanal de **Monotonía** ($\mu / \sigma$, alerta $> 2.0$) y **Strain** (modelo de Foster)
-- [ ] Cubrir toda la nueva lógica matemática y de ingesta con tests en `tests/`
+- [x] Añadir columna `elevation_loss REAL` a `activities`, actualizar ingesta (`csv_importer.py`, `fit_importer.py`, `database.py`) y migrar histórico
+- [x] Implementar carga mecánica / impacto filtrada a `Carrera` y `Trail Running` (ponderando distancia + desnivel negativo) con su propio ACWR aislado del ciclismo/otros deportes
+- [x] Implementar cálculo semanal de **Monotonía** ($\mu / \sigma$, alerta $> 2.0$) y **Strain** (modelo de Foster)
+- [x] Cubrir toda la nueva lógica matemática y de ingesta con tests en `tests/`
 
 ### Fase 2: Capa de recuperación y sensaciones (`app/database/` + `app/ingesta/intervals_importer.py` + `app/routes/`)
 - [ ] Crear tabla `daily_wellness` y sincronizar endpoint `/wellness` de Intervals.icu (HRV, pulso en reposo, horas de sueño)

@@ -19,6 +19,7 @@ def crear_tablas():
             moving_time INTEGER NOT NULL,
             distance REAL,
             elevation_gain REAL,
+            elevation_loss REAL,
             avg_speed REAL,
             max_speed REAL,
             avg_heart_rate REAL,
@@ -32,6 +33,11 @@ def crear_tablas():
             UNIQUE(id)
         )
     ''')
+
+    cursor.execute('PRAGMA table_info(activities)')
+    columnas = {fila[1] for fila in cursor.fetchall()}
+    if 'elevation_loss' not in columnas:
+        cursor.execute('ALTER TABLE activities ADD COLUMN elevation_loss REAL')
 
     # Crear tabla de sesiones de streams
     cursor.execute('''
@@ -81,14 +87,14 @@ def insertar_actividades(actividades,  source='zip', filename='', streams=None):
         cursor.execute('''
             INSERT OR IGNORE INTO activities (
                 id, name, activity_type, start_date, elapsed_time, moving_time,
-                distance, elevation_gain, avg_speed, max_speed, avg_heart_rate,
+                distance, elevation_gain, elevation_loss, avg_speed, max_speed, avg_heart_rate,
                 max_heart_rate, calories, relative_effort, stream_filename,
                 description, imported_at, tss
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             actividad.get('id'), actividad.get('name'), actividad.get('activity_type'),
             actividad.get('start_date'), actividad.get('elapsed_time'), actividad.get('moving_time'),
-            actividad.get('distance'), actividad.get('elevation_gain'), actividad.get('avg_speed'),
+            actividad.get('distance'), actividad.get('elevation_gain'), actividad.get('elevation_loss'), actividad.get('avg_speed'),
             actividad.get('max_speed'), actividad.get('avg_heart_rate'), actividad.get('max_heart_rate'),
             actividad.get('calories'), actividad.get('relative_effort'), actividad.get('stream_filename'),
             actividad.get('description'), imported_at, actividad.get('tss')

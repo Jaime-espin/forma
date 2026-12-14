@@ -1,9 +1,10 @@
 from contextlib import closing
+from datetime import datetime
 import os
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from app.database import database
 from app.ingesta import fit_importer
@@ -53,6 +54,70 @@ class IncomingImportTests(unittest.TestCase):
             with open(os.path.join(archive, 'activity_1.fit'), 'rb') as file:
                 self.assertEqual(file.read(), b'new')
             self.assertFalse(os.path.exists(source))
+
+    def test_parsear_fit_bytes_extrae_elevation_loss(self):
+        msg_mock = MagicMock()
+        msg_mock.get_values.return_value = {
+            'sport': 'running',
+            'sub_sport': 'trail',
+            'start_time': datetime(2026, 12, 1, 9, 0, 0),
+            'total_elapsed_time': 3600,
+            'total_timer_time': 3500,
+            'total_distance': 15000.0,
+            'total_ascent': 680.0,
+            'total_descent': 675.0,
+            'avg_heart_rate': 155,
+        }
+        fit_mock = MagicMock()
+        fit_mock.get_messages.return_value = [msg_mock]
+
+        with patch('app.ingesta.fit_importer.fitparse.FitFile', return_value=fit_mock), \
+             patch('app.ingesta.fit_importer.extraer_puntos_fit', return_value=[]):
+            actividad, _ = fit_importer.parsear_fit_bytes(b'fake-fit', 'trail.fit')
+
+        self.assertEqual(actividad['activity_type'], 'Trail Running')
+        self.assertEqual(actividad['elevation_gain'], 680.0)
+        self.assertEqual(actividad['elevation_loss'], 675.0)
+
+    def test_crear_tablas_migra_elevation_loss_en_bd_existente(self):
+        with tempfile.TemporaryDirectory() as root:
+            db_path = os.path.join(root, 'legacy.db')
+            with closing(sqlite3.connect(db_path)) as conn:
+                conn.execute('''
+                    CREATE TABLE activities (
+                        id INTEGER PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        activity_type TEXT NOT NULL,
+                        start_date TEXT NOT NULL,
+                        elapsed_time INTEGER NOT NULL,
+                        moving_time INTEGER NOT NULL,
+                        distance REAL,
+                        elevation_gain REAL,
+                        avg_speed REAL,
+                        max_speed REAL,
+                        avg_heart_rate REAL,
+                        max_heart_rate REAL,
+                        calories REAL,
+                        relative_effort REAL,
+                        tss REAL,
+                        stream_filename TEXT,
+                        description TEXT,
+                        imported_at TEXT NOT NULL
+                    )
+                ''')
+                conn.execute(
+                    "INSERT INTO activities (id, name, activity_type, start_date, elapsed_time, moving_time, imported_at) "
+                    "VALUES (1, 'Legacy Run', 'Carrera', '2025-01-01', 1800, 1800, '2025-01-01')"
+                )
+                conn.commit()
+
+            with patch.object(database, 'DB_PATH', db_path):
+                database.crear_tablas()
+
+            with closing(sqlite3.connect(db_path)) as conn:
+                cols = {row[1] for row in conn.execute('PRAGMA table_info(activities)').fetchall()}
+                self.assertIn('elevation_loss', cols)
+                self.assertEqual(conn.execute('SELECT name FROM activities WHERE id = 1').fetchone()[0], 'Legacy Run')
 
 
 if __name__ == '__main__':

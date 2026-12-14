@@ -61,6 +61,7 @@ def transformar_fila(fila):
         'moving_time': limpiar_int(fila.get('Tiempo en movimiento')),
         'distance': limpiar_float(fila.get('Distancia')),
         'elevation_gain': limpiar_float(fila.get('Desnivel positivo')),
+        'elevation_loss': limpiar_float(fila.get('Desnivel negativo')),
         'avg_speed': limpiar_float(fila.get('Velocidad promedio')),
         'max_speed': limpiar_float(fila.get('Velocidad máxima')),
         'avg_heart_rate': limpiar_float(fila.get('Frecuencia cardiaca promedio')),

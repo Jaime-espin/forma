@@ -1,5 +1,12 @@
 import unittest
-from app.models.training_load import calcular_tss_actividad, calcular_curvas_entrenamiento
+from app.models.training_load import (
+    agregar_monotonia_semanal,
+    calcular_carga_mecanica_actividad,
+    calcular_curvas_entrenamiento,
+    calcular_curvas_mecanicas,
+    calcular_monotonia_y_strain,
+    calcular_tss_actividad,
+)
 
 
 class TestTrainingLoad(unittest.TestCase):
@@ -75,6 +82,91 @@ class TestTrainingLoad(unittest.TestCase):
         self.assertGreater(dia_pico['acwr'], 1.3)
         self.assertEqual(dia_pico['acwr'], round(dia_pico['acwr'], 2))
         self.assertLess(dia_descanso['acwr'], dia_pico['acwr'])
+
+    def test_carga_mecanica_filtra_deportes_y_pondera_bajada(self):
+        # Deportes sin impacto de carrera deben aportar 0.0
+        for deporte in ('Ciclismo', 'Gravel', 'MTB', 'Natación', 'Senderismo', 'Caminata', 'Entrenamiento con pesas'):
+            self.assertEqual(
+                calcular_carga_mecanica_actividad({'activity_type': deporte, 'distance': 20000, 'elevation_loss': 500}),
+                0.0,
+            )
+
+        # Trail Running: 10 km + 0.5 * (600 / 100) = 13.0
+        trail = {'activity_type': 'Trail Running', 'distance': 10000.0, 'elevation_loss': 600.0, 'elevation_gain': 650.0}
+        self.assertEqual(calcular_carga_mecanica_actividad(trail, k_bajada=0.5), 13.0)
+
+        # Carrera llana con elevation_loss = 0.0 explícito NO debe usar elevation_gain
+        llano = {'activity_type': 'Carrera', 'distance': 8000.0, 'elevation_loss': 0.0, 'elevation_gain': 50.0}
+        self.assertEqual(calcular_carga_mecanica_actividad(llano, k_bajada=0.5), 8.0)
+
+        # Fallback a elevation_gain si elevation_loss es None o falta la clave
+        sin_loss_none = {'activity_type': 'Carrera', 'distance': 6000.0, 'elevation_loss': None, 'elevation_gain': 200.0}
+        sin_loss_key = {'activity_type': 'Carrera', 'distance': 6000.0, 'elevation_gain': 200.0}
+        self.assertEqual(calcular_carga_mecanica_actividad(sin_loss_none, k_bajada=0.5), 7.0)
+        self.assertEqual(calcular_carga_mecanica_actividad(sin_loss_key, k_bajada=0.5), 7.0)
+
+        # Distancia None segura
+        self.assertEqual(calcular_carga_mecanica_actividad({'activity_type': 'Carrera', 'distance': None, 'elevation_loss': 0.0}), 0.0)
+
+    def test_curvas_mecanicas_aisladas_y_hasta_ultima_fecha_global(self):
+        self.assertEqual(calcular_curvas_mecanicas([]), [])
+
+        actividades = [
+            # Base pequeña inicial de carrera
+            {'activity_type': 'Carrera', 'start_date': '2026-01-01T09:00:00', 'distance': 10000.0, 'elevation_loss': 0.0},
+            # Mucho ciclismo en medio (no debe subir la carga mecánica)
+            {'activity_type': 'Ciclismo', 'start_date': '2026-01-05T09:00:00', 'distance': 90000.0, 'elevation_loss': 1500.0},
+            # Pico de trail el día 10 tras 9 días sin correr (sobrepasa cronico_minimo si se acumula)
+            {'activity_type': 'Trail Running', 'start_date': '2026-01-10T09:00:00', 'distance': 25000.0, 'elevation_loss': 1200.0},
+            # Actividad de pesas el día 12: la curva debe avanzar y decaer hasta el día 12
+            {'activity_type': 'Entrenamiento con pesas', 'start_date': '2026-01-12T18:00:00', 'distance': 0.0, 'elevation_loss': 0.0},
+        ]
+        curvas = calcular_curvas_mecanicas(actividades, k_bajada=0.5, cronico_minimo=2.0)
+
+        self.assertEqual(len(curvas), 12)
+        self.assertEqual(curvas[-1]['date'], '2026-01-12')
+        # El día de ciclismo no genera carga mecánica
+        self.assertEqual(curvas[4]['carga_mecanica'], 0.0)
+        # El día 1 solo tenía crónica 10*(2/29)=0.69 < 2.0 -> acwr_mecanico debe ser None
+        self.assertIsNone(curvas[0]['acwr_mecanico'])
+        # El día del trail (10 ene): 25 + 6 = 31 unidades, pico claro > 1.5
+        self.assertEqual(curvas[9]['carga_mecanica'], 31.0)
+        self.assertGreater(curvas[9]['acwr_mecanico'], 1.5)
+        # Del día 10 al día 12 sin impacto, la aguda y el ACWR decaen
+        self.assertLess(curvas[11]['mecanica_aguda'], curvas[9]['mecanica_aguda'])
+
+    def test_monotonia_y_strain_casos_y_ventana(self):
+        # Semana vacía o nula
+        self.assertEqual(calcular_monotonia_y_strain([]), {'carga_semanal': 0.0, 'monotonia': 0.0, 'strain': 0.0})
+        self.assertEqual(calcular_monotonia_y_strain([0.0] * 7), {'carga_semanal': 0.0, 'monotonia': 0.0, 'strain': 0.0})
+
+        # Semana variada con descansos -> monotonía baja (< 2.0)
+        variada = calcular_monotonia_y_strain([12.0, 0.0, 15.0, 0.0, 10.0, 0.0, 20.0])
+        self.assertLess(variada['monotonia'], 2.0)
+        self.assertAlmostEqual(variada['carga_semanal'], 57.0)
+
+        # Semana sin descansos y muy uniforme -> monotonía > 2.0
+        monotona = calcular_monotonia_y_strain([10.0, 11.0, 10.0, 10.0, 11.0, 10.0, 10.0])
+        self.assertGreater(monotona['monotonia'], 2.0)
+        self.assertGreater(monotona['strain'], monotona['carga_semanal'])
+
+        # 7 días idénticos > 0 (desviación 0) -> no falla y usa el tope
+        identica = calcular_monotonia_y_strain([10.0] * 7, tope_sin_variacion=10.0)
+        self.assertEqual(identica['monotonia'], 10.0)
+        self.assertEqual(identica['strain'], 700.0)
+
+    def test_agregar_monotonia_semanal_preserva_claves_y_maneja_none(self):
+        serie = [{'date': f'2026-01-0{d}', 'carga_mecanica': 10.0 if d != 3 else None} for d in range(1, 8)]
+        con_monotonia = agregar_monotonia_semanal(serie, clave_carga='carga_mecanica')
+
+        self.assertEqual(len(con_monotonia), 7)
+        for i in range(6):
+            self.assertIsNone(con_monotonia[i]['monotonia'])
+            self.assertEqual(con_monotonia[i]['date'], f'2026-01-0{i + 1}')
+
+        self.assertEqual(con_monotonia[6]['carga_7d'], 60.0)
+        self.assertIsNotNone(con_monotonia[6]['monotonia'])
+        self.assertIsNotNone(con_monotonia[6]['strain'])
 
 
 if __name__ == '__main__':

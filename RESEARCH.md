@@ -146,11 +146,13 @@ Running uphill is mainly concentric and metabolically expensive, whereas running
 
 $$\text{ImpactLoad} = \frac{\text{Distance (m)}}{1000} + k_{\text{descent}} \cdot \frac{\text{Elevation Loss (m)}}{100}$$
 
+FORMA uses a conservative default of $k_{\text{descent}} = 0.5$ (falling back to `elevation_gain` only when `elevation_loss` is missing in legacy exports).
+
 ### Why 7 / 28-Day EWMA is the Standard for ACWR
 While Coggan's metabolic **CTL/ATL** uses `42` and `7` days to track slow aerobic adaptations, the established sports-science standard for injury-risk **ACWR** (Gabbett, 2016; Williams et al., 2017) compares a **7-day acute window** against a **28-day chronic window** (4 microcycles):
 
 - **Tissue tolerance decays faster than aerobic fitness** after a layoff, so a 28-day chronic baseline detects return-to-running overload spikes better than 42 days.
-- **Why EWMA over simple rolling averages:** Williams et al. (2017) demonstrated that simple 7d/28d rolling averages treat a workout 27 days ago equally to yesterday and suffer from mathematical *coupling* artifacts. Exponential weighting ($\lambda_a = \frac{2}{N+1}$ or $1 - e^{-1/\tau}$) weights recent impact properly:
+- **Why EWMA over simple rolling averages:** Williams et al. (2017) demonstrated that simple 7d/28d rolling averages treat a workout 27 days ago equally to yesterday and suffer from mathematical *coupling* artifacts. FORMA implements the Williams et al. (2017) daily decay factor $\lambda = \frac{2}{N+1}$ ($N=7$ acute, $N=28$ chronic, with a minimum chronic threshold of `2.0` impact-km/day to prevent post-layoff spikes):
   - `0.80 – 1.30`: Sweet Spot (progressive adaptation, low injury risk)
   - `1.30 – 1.50`: Caution zone (rapid spike)
   - `> 1.50`: High overload / injury-risk zone

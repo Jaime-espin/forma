@@ -22,6 +22,7 @@ class CsvImporterTests(unittest.TestCase):
             'Tiempo en movimiento': '3500',
             'Distancia': '12500,5',
             'Desnivel positivo': '420,0',
+            'Desnivel negativo': '410,5',
             'Velocidad promedio': '3,5',
             'Velocidad máxima': '4,8',
             'Frecuencia cardiaca promedio': '155',
@@ -37,6 +38,7 @@ class CsvImporterTests(unittest.TestCase):
         self.assertEqual(act['activity_type'], 'Trail Running')
         self.assertEqual(act['start_date'], '2026-11-15T09:04:15')
         self.assertEqual(act['distance'], 12500.5)
+        self.assertEqual(act['elevation_loss'], 410.5)
 
     def test_deducir_offroad_desde_zip_fit_y_fallback_nombre(self):
         buf = io.BytesIO()

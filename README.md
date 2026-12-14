@@ -141,9 +141,9 @@ python3 -m unittest discover tests
 
 ## Status
 
-- **Live foundation:** Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite with direct SQL, cardiovascular load models (`hrTSS`, `CTL`, `ATL`, `TSB`, `EWMA ACWR`), and interactive performance dashboard.
+- **Live foundation:** Ingestion pipeline (Strava ZIP + Drop Folder FIT + Intervals.icu REST API), SQLite with direct SQL, cardiovascular load models (`hrTSS`, `CTL`, `ATL`, `TSB`, `EWMA ACWR`), interactive dashboard, and **Phase 1** models (isolated mechanical impact load with downhill weighting, Williams 7/28 mechanical ACWR, and Foster Monotony & Strain).
 - **Active focus (Decision System Pivot):**
-  - *Phase 1:* Isolated mechanical/impact load (`Carrera` + `Trail Running` with downhill weighting), mechanical ACWR, and weekly Foster Monotony & Strain.
+  - *Phase 1:* Isolated mechanical/impact load (`Carrera` + `Trail Running` with `elevation_loss` weighting), mechanical ACWR, and weekly Foster Monotony & Strain.
   - *Phase 2:* `daily_wellness` (Intervals.icu `/wellness` sync) + fast post-session RPE & soreness log.
   - *Phase 3:* Stream-based benchmark comparator (GAP Efficiency Factor & Pa:Hr cardiac decoupling).
   - *Phase 4:* 4–6 week single-variable training blocks + 3-signal injury-prevention traffic light.

@@ -109,6 +109,7 @@ def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None):
         'moving_time': session_vals.get('total_timer_time'),
         'distance': session_vals.get('total_distance'),
         'elevation_gain': session_vals.get('total_ascent'),
+        'elevation_loss': session_vals.get('total_descent'),
         'avg_speed': session_vals.get('enhanced_avg_speed') or session_vals.get('avg_speed'),
         'max_speed': session_vals.get('enhanced_max_speed') or session_vals.get('max_speed'),
         'avg_heart_rate': session_vals.get('avg_heart_rate'),
