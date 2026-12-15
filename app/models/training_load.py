@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 def calcular_tss_actividad(actividad, lthr = 175):
     """
@@ -20,7 +20,7 @@ def calcular_tss_actividad(actividad, lthr = 175):
     
     return round((moving_time * math.pow(avg_heart_rate / lthr, 2)*100)/3600,1)
 
-def calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0):
+def calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0, hasta_fecha=None):
     """
     Modela las curvas de Banister / Coggan (CTL, ATL, TSB) día a día.
     
@@ -41,15 +41,15 @@ def calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0):
     # 1. Agrupar TSS por fecha (un día puede tener 0, 1 o varias actividades)
     tss_por_dia = {}
     
-
     for actividad in actividades:
         tss = calcular_tss_actividad(actividad, lthr)
         fecha = actividad.get('start_date')[:10] # 'YYYY-MM-DD'
         tss_por_dia[fecha] = tss_por_dia.get(fecha, 0.0) + tss
+    fecha_ultima = datetime.strptime(actividades[-1]['start_date'][:10], '%Y-%m-%d').date()
 
     # 2. Definir el rango continuo desde el primer hasta el último día
     dia_actual = datetime.strptime(actividades[0]['start_date'][:10], '%Y-%m-%d').date()
-    dia_fin = datetime.strptime(actividades[-1]['start_date'][:10], '%Y-%m-%d').date()
+    dia_fin = _resolver_fecha_fin(fecha_ultima, hasta_fecha)
 
     # 3. Constantes de decaimiento diario (EMA):
     # decay = e^(-1 / constante_dias)
@@ -91,7 +91,7 @@ def calcular_carga_mecanica_actividad(actividad, k_bajada=0.5, deportes_impacto=
         bajada = actividad.get('elevation_gain') or 0.0
     return round(distance_km + k_bajada * (bajada / 100.0), 2)
 
-def calcular_curvas_mecanicas(actividades, k_bajada=0.5, dias_agudo=7, dias_cronico=28, cronico_minimo=2.0, deportes_impacto=('Carrera', 'Trail Running')):
+def calcular_curvas_mecanicas(actividades, k_bajada=0.5, dias_agudo=7, dias_cronico=28, cronico_minimo=2.0, deportes_impacto=('Carrera', 'Trail Running'), hasta_fecha=None):
     if not actividades:
         return []
 
@@ -102,8 +102,10 @@ def calcular_curvas_mecanicas(actividades, k_bajada=0.5, dias_agudo=7, dias_cron
         fecha = actividad.get('start_date')[:10] # 'YYYY-MM-DD'
         carga_por_dia[fecha] = carga_por_dia.get(fecha, 0.0) + carga
 
+    fecha_ultima = datetime.strptime(actividades[-1]['start_date'][:10], '%Y-%m-%d').date()
+
     dia_actual = datetime.strptime(actividades[0]['start_date'][:10], '%Y-%m-%d').date()
-    dia_fin = datetime.strptime(actividades[-1]['start_date'][:10], '%Y-%m-%d').date()
+    dia_fin = _resolver_fecha_fin(fecha_ultima, hasta_fecha)
 
     lambda_aguda = 2.0 / (dias_agudo + 1)
     lambda_cronica = 2.0 / (dias_cronico + 1)
@@ -134,22 +136,25 @@ def calcular_curvas_mecanicas(actividades, k_bajada=0.5, dias_agudo=7, dias_cron
             
 def calcular_monotonia_y_strain(cargas_diarias, tope_sin_variacion=10.0):
     carga_semanal = sum(cargas_diarias)
-    if len(cargas_diarias) == 0 or carga_semanal <= 0:
+    n = len(cargas_diarias)
+    if n == 0 or carga_semanal <= 0:
         return {'carga_semanal': 0.0, 'monotonia': 0.0, 'strain': 0.0}
-    media = carga_semanal / len(cargas_diarias)
-    varianza = sum((carga - media) ** 2 for carga in cargas_diarias)/len(cargas_diarias)
-    desviacion = math.sqrt(varianza)
-
-    if desviacion == 0:
+    elif n == 1:
         monotonia = tope_sin_variacion
-    else:
-        monotonia = media/desviacion
+    elif n > 1:
+        media = carga_semanal / n
+        varianza = sum((carga - media) ** 2 for carga in cargas_diarias)/(n-1)
+        desviacion = math.sqrt(varianza)
+        if desviacion == 0:
+            monotonia = tope_sin_variacion
+        else:
+            monotonia = min(media / desviacion, tope_sin_variacion)
 
     strain = carga_semanal * monotonia
 
     return {'carga_semanal': round(carga_semanal, 2), 'monotonia': round(monotonia, 2), 'strain': round(strain, 1)}
 
-def agregar_monotonia_semanal(curvas, clave_carga='carga_mecanica'):
+def agregar_monotonia_semanal(curvas, clave_carga='tss'):
     resultado = []
     for i, dia in enumerate(curvas):
         if i<6:
@@ -169,3 +174,15 @@ def agregar_monotonia_semanal(curvas, clave_carga='carga_mecanica'):
                 'strain': monotonia_semanal['strain']
             })
     return resultado
+
+def _resolver_fecha_fin(fecha_ultima_act, hasta_fecha = None):
+    if hasta_fecha is None:
+        fecha_objetivo = date.today()
+    elif isinstance(hasta_fecha, datetime):
+        fecha_objetivo = hasta_fecha.date()
+    elif isinstance(hasta_fecha, date):
+        fecha_objetivo = hasta_fecha
+    elif isinstance(hasta_fecha, str):
+        fecha_objetivo = datetime.strptime(hasta_fecha[:10], '%Y-%m-%d').date()
+    
+    return max(fecha_ultima_act, fecha_objetivo)

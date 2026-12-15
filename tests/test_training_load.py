@@ -1,4 +1,6 @@
+import math
 import unittest
+from datetime import date, datetime, timedelta
 from app.models.training_load import (
     agregar_monotonia_semanal,
     calcular_carga_mecanica_actividad,
@@ -39,7 +41,7 @@ class TestTrainingLoad(unittest.TestCase):
             {'start_date': '2026-01-01T10:00:00', 'moving_time': 3600, 'avg_heart_rate': 175},
             {'start_date': '2026-01-04T10:00:00', 'moving_time': 1800, 'avg_heart_rate': 175}
         ]
-        curvas = calcular_curvas_entrenamiento(actividades, lthr=175)
+        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, hasta_fecha='2026-01-04')
 
         # Debe generar los 4 días consecutivos sin saltos
         self.assertEqual(len(curvas), 4)
@@ -62,7 +64,7 @@ class TestTrainingLoad(unittest.TestCase):
         actividades = [
             {'start_date': '2026-01-01T10:00:00', 'moving_time': 3600, 'avg_heart_rate': 175},
         ]
-        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0)
+        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0, hasta_fecha='2026-01-01')
         self.assertIsNone(curvas[0]['acwr'])
 
     def test_acwr_calculado_y_decaimiento(self):
@@ -74,7 +76,7 @@ class TestTrainingLoad(unittest.TestCase):
         # Añadimos dos días después para observar descenso en descanso
         actividades.append({'start_date': '2026-01-12T10:00:00', 'moving_time': 600, 'avg_heart_rate': 140})
 
-        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0)
+        curvas = calcular_curvas_entrenamiento(actividades, lthr=175, ctl_minimo=10.0, hasta_fecha='2026-01-12')
         dia_pico = curvas[9]   # día 10 tras carga intensa continua
         dia_descanso = curvas[10]  # día 11 sin entrenar
 
@@ -121,7 +123,7 @@ class TestTrainingLoad(unittest.TestCase):
             # Actividad de pesas el día 12: la curva debe avanzar y decaer hasta el día 12
             {'activity_type': 'Entrenamiento con pesas', 'start_date': '2026-01-12T18:00:00', 'distance': 0.0, 'elevation_loss': 0.0},
         ]
-        curvas = calcular_curvas_mecanicas(actividades, k_bajada=0.5, cronico_minimo=2.0)
+        curvas = calcular_curvas_mecanicas(actividades, k_bajada=0.5, cronico_minimo=2.0, hasta_fecha='2026-01-12')
 
         self.assertEqual(len(curvas), 12)
         self.assertEqual(curvas[-1]['date'], '2026-01-12')
@@ -167,6 +169,67 @@ class TestTrainingLoad(unittest.TestCase):
         self.assertEqual(con_monotonia[6]['carga_7d'], 60.0)
         self.assertIsNotNone(con_monotonia[6]['monotonia'])
         self.assertIsNotNone(con_monotonia[6]['strain'])
+
+    def test_curvas_extiende_hasta_hoy_y_acepta_tipos_hasta_fecha(self):
+        hoy = date.today()
+        inicio = hoy - timedelta(days=4)
+        acts_hoy = [{
+            'activity_type': 'Carrera',
+            'start_date': f'{inicio.isoformat()}T09:00:00',
+            'moving_time': 3600,
+            'avg_heart_rate': 175,
+            'distance': 10000.0,
+            'elevation_loss': 0.0,
+        }]
+
+        curva_cardio = calcular_curvas_entrenamiento(acts_hoy, lthr=175)
+        curva_mecanica = calcular_curvas_mecanicas(acts_hoy)
+
+        self.assertEqual(len(curva_cardio), 5)
+        self.assertEqual(curva_cardio[-1]['date'], hoy.isoformat())
+        self.assertLess(curva_cardio[-1]['atl'], curva_cardio[0]['atl'])
+
+        self.assertEqual(len(curva_mecanica), 5)
+        self.assertEqual(curva_mecanica[-1]['date'], hoy.isoformat())
+        self.assertLess(curva_mecanica[-1]['mecanica_aguda'], curva_mecanica[0]['mecanica_aguda'])
+
+        # Soporte para date, datetime, cadena ISO y no recorte si hasta_fecha < última actividad
+        acts_enero = [
+            {'activity_type': 'Carrera', 'start_date': '2026-01-01T09:00:00', 'moving_time': 3600, 'avg_heart_rate': 175, 'distance': 10000.0, 'elevation_loss': 0.0},
+            {'activity_type': 'Carrera', 'start_date': '2026-01-05T09:00:00', 'moving_time': 1800, 'avg_heart_rate': 160, 'distance': 5000.0, 'elevation_loss': 0.0},
+        ]
+        self.assertEqual(len(calcular_curvas_entrenamiento(acts_enero, hasta_fecha=date(2026, 1, 7))), 7)
+        self.assertEqual(len(calcular_curvas_mecanicas(acts_enero, hasta_fecha=datetime(2026, 1, 7, 18, 0))), 7)
+        self.assertEqual(len(calcular_curvas_entrenamiento(acts_enero, hasta_fecha='2026-01-07T22:00:00')), 7)
+        self.assertEqual(len(calcular_curvas_entrenamiento(acts_enero, hasta_fecha='2026-01-02')), 5)
+
+    def test_monotonia_desviacion_muestral_tope_y_un_dia(self):
+        # Desviación muestral (n - 1 = 6): media=20, varianza=400/6 -> monotonía=2.45 (vs 2.65 poblacional)
+        cargas = [10.0, 20.0, 30.0, 10.0, 20.0, 30.0, 20.0]
+        res = calcular_monotonia_y_strain(cargas)
+        self.assertEqual(res['carga_semanal'], 140.0)
+        self.assertEqual(res['monotonia'], 2.45)
+        self.assertEqual(res['strain'], round(140.0 * (20.0 / math.sqrt(400.0 / 6.0)), 1))
+
+        # Desviación muy pequeña distinta de cero -> debe acotarse al tope
+        casi_identica = calcular_monotonia_y_strain([10.0] * 6 + [10.01], tope_sin_variacion=10.0)
+        self.assertEqual(casi_identica['monotonia'], 10.0)
+        self.assertEqual(casi_identica['strain'], 700.1)
+
+        # Un único dato (n == 1) con carga > 0 -> no divide por (n - 1 = 0)
+        un_dia = calcular_monotonia_y_strain([50.0], tope_sin_variacion=10.0)
+        self.assertEqual(un_dia, {'carga_semanal': 50.0, 'monotonia': 10.0, 'strain': 500.0})
+
+    def test_agregar_monotonia_semanal_usa_tss_por_defecto(self):
+        cargas_tss = [100.0, 0.0, 80.0, 0.0, 90.0, 0.0, 110.0]
+        serie = [
+            {'date': f'2026-01-0{i + 1}', 'tss': tss, 'carga_mecanica': 0.0}
+            for i, tss in enumerate(cargas_tss)
+        ]
+        resultado = agregar_monotonia_semanal(serie)
+        self.assertEqual(resultado[-1]['carga_7d'], 380.0)
+        self.assertGreater(resultado[-1]['monotonia'], 0.0)
+        self.assertLess(resultado[-1]['monotonia'], 2.0)
 
 
 if __name__ == '__main__':

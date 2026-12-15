@@ -1,5 +1,5 @@
 import os, gzip, fitparse, glob
-from datetime import datetime
+from datetime import datetime, timezone
 from app.ingesta.stream_importer import extraer_puntos_fit
 from app.models.training_load import calcular_tss_actividad
 from app.database.database import insertar_actividades
@@ -87,14 +87,16 @@ def deducir_tipo_deporte(sport, sub_sport):
         return sport
     return f'Deporte desconocido ({sport})' if sport is not None else 'Deporte desconocido'
 
-def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None):
+def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None, descripcion=None):
     fitfile = fitparse.FitFile(contenido_fit)
     session_vals = {}
     for msg in fitfile.get_messages('session'):
         session_vals = msg.get_values()
         break
 
-    start_time = session_vals.get('start_time') or datetime.now()
+    start_time = session_vals.get('start_time') or datetime.now(timezone.utc).replace(tzinfo=None)
+    if start_time.tzinfo is not None:
+        start_time = start_time.astimezone(timezone.utc).replace(tzinfo=None)
     activity_id = int(start_time.timestamp())
     start_date_iso = start_time.isoformat()
 
@@ -117,7 +119,7 @@ def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None):
         'calories': session_vals.get('total_calories'),
         'relative_effort': None,
         'stream_filename': nombre_archivo,
-        'description': None,
+        'description': descripcion,
     }
 
     actividad['tss'] = calcular_tss_actividad(actividad)

@@ -1,5 +1,5 @@
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import os
 import sqlite3
 import tempfile
@@ -73,11 +73,34 @@ class IncomingImportTests(unittest.TestCase):
 
         with patch('app.ingesta.fit_importer.fitparse.FitFile', return_value=fit_mock), \
              patch('app.ingesta.fit_importer.extraer_puntos_fit', return_value=[]):
-            actividad, _ = fit_importer.parsear_fit_bytes(b'fake-fit', 'trail.fit')
+            actividad, _ = fit_importer.parsear_fit_bytes(
+                b'fake-fit',
+                'trail.fit',
+                descripcion='Bloque base #benchmark',
+            )
 
         self.assertEqual(actividad['activity_type'], 'Trail Running')
         self.assertEqual(actividad['elevation_gain'], 680.0)
         self.assertEqual(actividad['elevation_loss'], 675.0)
+        self.assertEqual(actividad['description'], 'Bloque base #benchmark')
+
+    def test_parsear_fit_bytes_normaliza_start_time_con_zona_a_utc_naive(self):
+        tz_madrid = timezone(timedelta(hours=2))
+        msg_mock = MagicMock()
+        msg_mock.get_values.return_value = {
+            'sport': 'running',
+            'start_time': datetime(2026, 7, 1, 10, 0, 0, tzinfo=tz_madrid),
+            'total_elapsed_time': 1800,
+            'total_timer_time': 1800,
+        }
+        fit_mock = MagicMock()
+        fit_mock.get_messages.return_value = [msg_mock]
+
+        with patch('app.ingesta.fit_importer.fitparse.FitFile', return_value=fit_mock), \
+             patch('app.ingesta.fit_importer.extraer_puntos_fit', return_value=[]):
+            actividad, _ = fit_importer.parsear_fit_bytes(b'fake-fit', 'run.fit')
+
+        self.assertEqual(actividad['start_date'], '2026-07-01T08:00:00')
 
     def test_crear_tablas_migra_elevation_loss_en_bd_existente(self):
         with tempfile.TemporaryDirectory() as root:

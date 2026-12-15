@@ -1,6 +1,6 @@
 import sqlite3
 import os
-from datetime import datetime
+from datetime import date, datetime
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../data', 'database.db')
 
 def crear_tablas():
@@ -202,10 +202,20 @@ def obtener_actividades_cronologicas():
     conn.close()
     return actividades
 
-def obtener_resumen_volumen(dias=28):
+def _normalizar_fecha_ref(fecha_referencia = None):
+    if not fecha_referencia:
+        return date.today().isoformat()
+    if isinstance(fecha_referencia, date):
+        return fecha_referencia.isoformat()[:10]
+    if isinstance(fecha_referencia, str):
+        return str(fecha_referencia)[:10]
+
+def obtener_resumen_volumen(dias=28, fecha_referencia=None):
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
+
+    fecha_ref = _normalizar_fecha_ref(fecha_referencia)
     
     # Filtramos los últimos N días tomando como referencia la fecha de tu última actividad registrada
     cursor.execute('''
@@ -216,16 +226,17 @@ def obtener_resumen_volumen(dias=28):
             SUM(moving_time) as tiempo, 
             SUM(elevation_gain) as desnivel 
         FROM activities 
-        WHERE start_date >= date((SELECT max(start_date) FROM activities), ? || ' days') 
+        WHERE date(start_date) >= date(?, ? || ' days')
+        AND date(start_date) <= date(?)
         GROUP BY activity_type 
         ORDER BY tiempo DESC
-    ''', (f'-{dias}',))
+    ''', (fecha_ref, f'-{dias}', fecha_ref))
     
     resumen = [dict(fila) for fila in cursor.fetchall()]
     conn.close()
     return resumen
 
-def obtener_volumen_semanal(num_semanas=16):
+def obtener_volumen_semanal(num_semanas=16, fecha_referencia=None):
     """
     Agrupa el volumen por semana (km, horas, desnivel y sesiones)
     de las últimas N semanas.
@@ -234,6 +245,7 @@ def obtener_volumen_semanal(num_semanas=16):
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
+    fecha_ref = _normalizar_fecha_ref(fecha_referencia)
     dias = num_semanas * 7
     cursor.execute('''
         SELECT 
@@ -248,10 +260,11 @@ def obtener_volumen_semanal(num_semanas=16):
             round(sum(moving_time) / 3600.0, 1) as horas,
             round(sum(elevation_gain), 0) as desnivel
         FROM activities
-        WHERE start_date >= date((SELECT max(start_date) FROM activities), ? || ' days')
+        WHERE date(start_date) >= date(?, ? || ' days')
+        AND date(start_date) <= date(?)
         GROUP BY semana, deporte
         ORDER BY semana ASC
-    ''', (f'-{dias}',))
+    ''', (fecha_ref, f'-{dias}', fecha_ref))
 
     semanas = [dict(fila) for fila in cursor.fetchall()]
     conn.close()
@@ -275,10 +288,10 @@ def upsert_wellness(registros):
                 date, hrv, resting_hr, avg_sleeping_hr, sleep_hours, notes, imported_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(date) DO UPDATE SET
-                hrv = excluded.hrv,
-                resting_hr = excluded.resting_hr,
-                avg_sleeping_hr = excluded.avg_sleeping_hr,
-                sleep_hours = excluded.sleep_hours,
+                hrv = COALESCE(excluded.hrv, daily_wellness.hrv),
+                resting_hr = COALESCE(excluded.resting_hr, daily_wellness.resting_hr),
+                avg_sleeping_hr = COALESCE(excluded.avg_sleeping_hr, daily_wellness.avg_sleeping_hr),
+                sleep_hours = COALESCE(excluded.sleep_hours, daily_wellness.sleep_hours),
                 notes = COALESCE(excluded.notes, daily_wellness.notes),
                 imported_at = excluded.imported_at
         ''', (

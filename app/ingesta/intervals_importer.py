@@ -4,7 +4,7 @@ import json
 import os
 import urllib.error
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime, timezone
 
 from app.database.database import insertar_actividades, obtener_ultima_fecha_actividad, obtener_ultima_fecha_wellness, upsert_wellness
 from app.ingesta.fit_importer import parsear_fit_bytes
@@ -45,11 +45,20 @@ def _hacer_peticion(url, api_key):
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.read()
 
+def _a_utc_nave_iso(fecha_str):
+    if not fecha_str:
+        return None
+    else:
+        dt = datetime.fromisoformat(fecha_str.replace('Z', '+00:00'))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt.isoformat(timespec='seconds')
 
 def obtener_actividades_nuevas(api_key, ultima_fecha=None):
+    ultima_utc = _a_utc_nave_iso(ultima_fecha)
     url = f'{API_BASE}/athlete/0/activities'
     if ultima_fecha:
-        url += f'?oldest={ultima_fecha[:10]}'
+        url += f'?oldest={ultima_utc[:10]}'
 
     actividades = json.loads(_hacer_peticion(url, api_key).decode('utf-8'))
     if not ultima_fecha:
@@ -57,8 +66,9 @@ def obtener_actividades_nuevas(api_key, ultima_fecha=None):
 
     nuevas = []
     for act in actividades:
-        fecha_act = (act.get('start_date') or act.get('start_date_local') or '').rstrip('Z')
-        if fecha_act > ultima_fecha:
+        raw_fecha = act.get('start_date')
+        fecha_act = _a_utc_nave_iso(raw_fecha)
+        if fecha_act and ultima_utc and fecha_act > ultima_utc:
             nuevas.append(act)
 
     # Insertamos de más antigua a más reciente
@@ -107,6 +117,7 @@ def sincronizar_intervals():
             fit_bytes,
             nombre_archivo,
             nombre_actividad=act.get('name'),
+            descripcion=act.get('description')
         )
         insertar_actividades(
             [actividad],
@@ -121,12 +132,13 @@ def sincronizar_intervals():
 
 def transformar_wellness(item):
     sleep_secs = item.get('sleepSecs')
+
     return {
         'date': item.get('id'),
         'hrv': item.get('hrv'),
         'resting_hr': item.get('restingHR'),
         'avg_sleeping_hr': item.get('avgSleepingHR'),
-        'sleep_hours': round(sleep_secs / 3600.0, 2) if sleep_secs is not None else None,
+        'sleep_hours': round(sleep_secs / 3600.0, 2) if sleep_secs is not None and sleep_secs > 0 else None,
         'notes': item.get('comments'),
     }
 

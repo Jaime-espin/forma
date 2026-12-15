@@ -24,16 +24,18 @@ class IntervalsImporterTests(unittest.TestCase):
 
     def test_obtener_actividades_nuevas_filtra_y_ordena(self):
         respuesta = json.dumps([
-            {'id': 'i3', 'start_date': '2026-12-10T10:00:00Z'},
+            {'id': 'i4', 'start_date': '2026-12-10T12:00:00+02:00'},
+            {'id': 'i3', 'start_date': '2026-12-10T09:00:00Z'},
             {'id': 'i2', 'start_date': '2026-12-09T18:00:00Z'},
+            {'id': 'i_local_only', 'start_date_local': '2026-12-10T15:00:00'},
             {'id': 'i1', 'start_date': '2026-12-07T15:22:51Z'},
         ]).encode('utf-8')
 
         with patch.object(intervals_importer, '_hacer_peticion', return_value=respuesta):
             nuevas = intervals_importer.obtener_actividades_nuevas('key', '2026-12-07T15:22:51')
 
-        # Debe excluir i1 (ya existente) y devolver de más antigua a más reciente
-        self.assertEqual([a['id'] for a in nuevas], ['i2', 'i3'])
+        # Excluye i1 (ya existente) e i_local_only (sin start_date UTC), y ordena por UTC ascendente
+        self.assertEqual([a['id'] for a in nuevas], ['i2', 'i3', 'i4'])
 
     def test_descargar_fit_bytes_soporta_raw_y_gzip(self):
         fit_falso = b'\x0e\x10\x00\x00\x00\x00\x00\x00.FIT\x00\x00'
@@ -49,7 +51,12 @@ class IntervalsImporterTests(unittest.TestCase):
     def test_sincronizar_intervals_guarda_actividad_y_streams(self):
         fit_falso = b'\x0e\x10\x00\x00\x00\x00\x00\x00.FIT\x00\x00'
         lista_json = json.dumps([
-            {'id': 'i99', 'name': 'Rodaje Suave', 'start_date': '2026-12-10T08:00:00Z'}
+            {
+                'id': 'i99',
+                'name': 'Rodaje Suave',
+                'description': 'Test aerobico #benchmark',
+                'start_date': '2026-12-10T08:00:00Z',
+            }
         ]).encode('utf-8')
         actividad = {
             'id': 99,
@@ -59,6 +66,7 @@ class IntervalsImporterTests(unittest.TestCase):
             'elapsed_time': 1800,
             'moving_time': 1800,
             'stream_filename': 'i99.fit',
+            'description': 'Test aerobico #benchmark',
             'tss': 45.0,
         }
         puntos = [(99, '2026-12-10T08:00:00', 145, 3.2, None, None, None, None, None)]
@@ -68,13 +76,14 @@ class IntervalsImporterTests(unittest.TestCase):
                 database.crear_tablas()
                 with patch.object(intervals_importer, 'cargar_api_key', return_value='k'), \
                      patch.object(intervals_importer, '_hacer_peticion', side_effect=[lista_json, fit_falso]), \
-                     patch.object(intervals_importer, 'parsear_fit_bytes', return_value=(actividad, puntos)):
+                     patch.object(intervals_importer, 'parsear_fit_bytes', return_value=(actividad, puntos)) as mock_parse:
                     importadas = intervals_importer.sincronizar_intervals()
 
                 self.assertEqual(importadas, 1)
+                self.assertEqual(mock_parse.call_args.kwargs['descripcion'], 'Test aerobico #benchmark')
                 with closing(sqlite3.connect(database.DB_PATH)) as conn:
-                    fila = conn.execute('SELECT name, activity_type FROM activities WHERE id = 99').fetchone()
-                    self.assertEqual(fila, ('Rodaje Suave', 'Carrera'))
+                    fila = conn.execute('SELECT name, activity_type, description FROM activities WHERE id = 99').fetchone()
+                    self.assertEqual(fila, ('Rodaje Suave', 'Carrera', 'Test aerobico #benchmark'))
                     self.assertEqual(conn.execute('SELECT COUNT(*) FROM streams WHERE activity_id = 99').fetchone()[0], 1)
 
     def test_transformar_wellness_convierte_sueno_y_nulos(self):
@@ -96,6 +105,9 @@ class IntervalsImporterTests(unittest.TestCase):
 
         vacio = intervals_importer.transformar_wellness({'id': '2026-12-02', 'sleepSecs': None})
         self.assertIsNone(vacio['sleep_hours'])
+
+        sin_reloj = intervals_importer.transformar_wellness({'id': '2026-12-03', 'sleepSecs': 0})
+        self.assertIsNone(sin_reloj['sleep_hours'])
 
     def test_sincronizar_wellness_filtra_vacios_y_hace_upsert(self):
         # Día 1 ya existía con una nota manual; llega actualizado sin comments (no debe borrar la nota)

@@ -165,7 +165,7 @@ Even when weekly volume stays moderate, doing the same load every single day wit
 
 $$\text{Monotony} = \frac{\mu_{\text{7d}}}{\sigma_{\text{7d}}} \qquad \text{Strain} = \left(\sum_{i=1}^{7} L_i\right) \times \text{Monotony}$$
 
-Where $\mu_{\text{7d}}$ is the 7-day mean daily load and $\sigma_{\text{7d}}$ is the 7-day standard deviation. A **Monotony > 2.0** indicates insufficient day-to-day load polarization and flags increased illness/overuse risk.
+Where $\mu_{\text{7d}}$ is the 7-day mean systemic daily load (`hrTSS`) and $\sigma_{\text{7d}}$ is the 7-day sample standard deviation ($n - 1$, capped at `10.0` when variation approaches zero). A **Monotony > 2.0** indicates insufficient day-to-day load polarization and flags increased illness/overuse risk.
 
 ---
 
