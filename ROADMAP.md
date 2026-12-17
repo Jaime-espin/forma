@@ -73,9 +73,9 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 - [x] Añadir registro post-sesión rápido (10 s) en Flask para **RPE (1–10)** y **molestia localizada (`0–3` + `soreness_note`)**
 
 ### Fase 3: Comparador de sesiones benchmark (`app/models/benchmarks.py`)
-- [ ] Analizar *streams* en SQLite de sesiones repetibles etiquetadas (ej. `#benchmark`, `#umbral`)
-- [ ] Calcular **Factor de Eficiencia** (velocidad ajustada a pendiente / FC media) y **desacoplamiento cardíaco (`Pa:Hr`)**
-- [ ] Vista comparativa limpia de las últimas 4–6 repeticiones de un mismo *benchmark* (fecha, ritmo/GAP, FC media, eficiencia, RPE y wellness al día siguiente)
+- [x] Columna `benchmark_tag` en `activities`, extracción automática de `#bench_<slug>` desde FIT/Intervals y formulario manual en ficha de actividad
+- [x] Analizar *streams* en Carrera y Trail Running (`GAP` de Minetti 2002 suavizado en tramos de `~40 m` con *clamp* `[-0.30, +0.30]` y suelo `0.85`), **Factor de Eficiencia (EF)** y **desacoplamiento cardíaco (`Pa:Hr`)** tras calentamiento adaptativo
+- [x] Vista comparativa `/benchmarks` de las últimas repeticiones (fecha, ritmo real/GAP, FC media, `EF`, `Pa:Hr`, `RPE`, molestia y wellness del día siguiente)
 
 ### Fase 4: Bloques de entrenamiento y Semáforo anti-lesión (`app/database/` + `templates/`)
 - [ ] Crear tabla `training_blocks` (fecha inicio/fin, duración 4–6 semanas, **1 única hipótesis/variable a probar**)
@@ -116,6 +116,7 @@ La versión mínima: una web que importe el historial de Strava, aplique modelos
 | SQL directo | SQLAlchemy | Ya domina SQL; menos magia, más control |
 | Export ZIP + Intervals.icu API | API de Strava | La API de Strava requiere suscripción de pago; Intervals.icu actúa como ETL gratuita desde COROS y expone `.fit` y `/wellness` vía REST |
 | Streams bajo demanda | Importación masiva previa | Evita procesar 2M+ puntos de golpe; los datos se cachean en BD al primer acceso |
+| Columna `benchmark_tag` (`#bench_<slug>`) + Minetti con suelo `0.85` en Carrera/Trail | Tabla M:N de tags o respaldo por velocidad en bici | Evita tablas extra, separa contextos homogéneos (`#bench_z2`, `#bench_umbral`) y excluye ciclismo sin potenciómetro para no contaminar EF |
 | Arquitectura híbrida + Test de la decisión | Añadir features visuales sin impacto | Cada métrica debe responder a «si cambia mañana, ¿modifica mi entrenamiento?»; evita parálisis y sobre-ingeniería |
 | Frontend generado con IA | Frontend artesanal | El proyecto muestra valor en datos, fisiología y toma de decisiones, no en diseño UI |
 

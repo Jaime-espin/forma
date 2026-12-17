@@ -83,6 +83,36 @@ class IncomingImportTests(unittest.TestCase):
         self.assertEqual(actividad['elevation_gain'], 680.0)
         self.assertEqual(actividad['elevation_loss'], 675.0)
         self.assertEqual(actividad['description'], 'Bloque base #benchmark')
+        self.assertIsNone(actividad['benchmark_tag'])
+
+    def test_parsear_fit_bytes_extrae_benchmark_tag(self):
+        msg_mock = MagicMock()
+        msg_mock.get_values.return_value = {
+            'sport': 'running',
+            'start_time': datetime(2026, 12, 2, 9, 0, 0),
+            'total_elapsed_time': 1800,
+            'total_timer_time': 1800,
+        }
+        fit_mock = MagicMock()
+        fit_mock.get_messages.return_value = [msg_mock]
+
+        with patch('app.ingesta.fit_importer.fitparse.FitFile', return_value=fit_mock), \
+             patch('app.ingesta.fit_importer.extraer_puntos_fit', return_value=[]):
+            act_desc, _ = fit_importer.parsear_fit_bytes(
+                b'fake-fit',
+                'run.fit',
+                nombre_actividad='Rodaje suave #carrera',
+                descripcion='Test aerobico #Bench_Z2',
+            )
+            act_nombre, _ = fit_importer.parsear_fit_bytes(
+                b'fake-fit',
+                'run.fit',
+                nombre_actividad='Test #bench_subida-1k',
+                descripcion=None,
+            )
+
+        self.assertEqual(act_desc['benchmark_tag'], 'bench_z2')
+        self.assertEqual(act_nombre['benchmark_tag'], 'bench_subida-1k')
 
     def test_parsear_fit_bytes_normaliza_start_time_con_zona_a_utc_naive(self):
         tz_madrid = timezone(timedelta(hours=2))

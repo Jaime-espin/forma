@@ -173,9 +173,23 @@ Where $\mu_{\text{7d}}$ is the 7-day mean systemic daily load (`hrTSS`) and $\si
 
 Inspired by Andreas Almgren's block-testing methodology (isolating a single variable over 4–6 week blocks), per-second streams and daily wellness bridge the gap between external load and internal response:
 
-- **Efficiency Factor (EF):** $\text{GAP speed} / HR_{\text{avg}}$ across repeatable `#benchmark` sessions.
-- **Cardiac Decoupling (`Pa:Hr`):** percentage drift between the first-half and second-half EF of a steady effort ($< 5\%$ indicates solid aerobic durability).
-- **Subjective + Objective Readiness:** combining morning HRV/RHR/sleep with 10-second post-run RPE (`1–10`) and localized soreness (`0–3`) to catch hidden fatigue before tissue pain turns into injury.
+### Grade Adjusted Pace (GAP — Minetti et al., 2002)
+Running on flat ground has a nearly speed-independent energy cost of $C(0) = 3.6\text{ J}\cdot\text{kg}^{-1}\cdot\text{m}^{-1}$. Minetti et al. (2002) measured oxygen consumption on a treadmill across slopes from `-45%` to `+45%` and modeled metabolic cost $C(g)$ as a 5th-degree polynomial of grade $g$:
+
+$$C(g) = 155.4 g^5 - 30.4 g^4 - 43.3 g^3 + 46.3 g^2 + 19.5 g + 3.6$$
+
+Equating metabolic power between sloped and flat running ($C(0) \cdot v_{\text{GAP}} = C(g) \cdot v_{\text{real}}$) yields the flat-equivalent speed:
+
+$$v_{\text{GAP}} = v_{\text{real}} \cdot \frac{C(g)}{3.6}$$
+
+- **Uphill ($g > 0$):** Concentric muscle contractions (~25% mechanical efficiency) lift body mass against gravity, causing energy cost to climb sharply (`1.66x` at `+10%`, `3.49x` at `+30%`).
+- **Downhill ($g < 0$):** Gravity assists forward motion down to a metabolic minimum near `-18%`, before steep slopes require heavy **eccentric braking** (lower oxygen cost than concentric work, but high mechanical strain).
+- **FORMA practical safeguards:** Slope is smoothed over `~40 m` active distance chunks (eliminating `1 m` barometric altitude staircase spikes and resetting across pauses), strictly clamped to `[-0.30, +0.30]` (preventing degree-5 polynomial blowup and hike transitions), and floored at `0.85` on descents so technical trail running does not artificially depress `EF`.
+
+### Efficiency Factor (`EF`) & Cardiac Decoupling (`Pa:Hr`)
+- **Efficiency Factor (EF):** $(v_{\text{GAP\_avg}} \times 60) / HR_{\text{avg}}$ (in `(m/min) / bpm`) across repeatable `#bench_<slug>` running/trail sessions, evaluated after discarding an adaptive warmup (`10 min` for sessions $\ge 30$ min, `5 min` for $15\text{–}30$ min, `0` below $15$ min; configurable).
+- **Cardiac Decoupling (`Pa:Hr`):** percentage drift $(\text{EF}_1 - \text{EF}_2) / \text{EF}_1 \times 100$ splitting the post-warmup block strictly by cumulative moving time (`< 5%` indicates solid aerobic durability).
+- **Subjective + Objective Readiness:** combining next-day HRV/RHR/sleep with 10-second post-run RPE (`1–10`) and localized soreness (`0–3`) to catch hidden fatigue before tissue pain turns into injury.
 
 ---
 
@@ -205,6 +219,7 @@ The goal is not just to replicate what commercial platforms do. It is to underst
 - Coggan, A. (2003). *The Science of the Performance Manager*. TrainingPeaks. → [Article](https://www.trainingpeaks.com/learn/articles/the-science-of-the-performance-manager/)
 - Foster, C. (1998). *Monitoring training in athletes with reference to overtraining syndrome*. Medicine & Science in Sports & Exercise, 30(7), 1164–1168.
 - Gabbett, T.J. (2016). *The training—injury prevention paradox: should athletes be training smarter and harder?* British Journal of Sports Medicine, 50(5), 273–280.
+- Minetti, A.E., Moia, C., Roi, G.S., Susta, D., & Ferretti, G. (2002). *Energy cost of walking and running at extreme uphill and downhill slopes*. Journal of Applied Physiology, 93(3), 1039–1046.
 - Williams, S., West, S., Cross, M.J., & Stokes, K.A. (2017). *Better way to determine the acute:chronic workload ratio?* British Journal of Sports Medicine, 51(3), 209–210.
 - Bourdon, P.C. et al. (2017). *Monitoring Athlete Training Loads: Consensus Statement*. International Journal of Sports Physiology and Performance.
 - Busso, T. (2003). *Variable dose-response relationship between exercise training and performance*. Medicine & Science in Sports & Exercise.

@@ -11,8 +11,13 @@
 <div style="background-color: var(--surface); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 2rem;">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
         <div>
-            <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+            <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
                 <span class="badge">{{ actividad.activity_type }}</span>
+                {% if actividad.benchmark_tag %}
+                <a href="/benchmarks?tag={{ actividad.benchmark_tag }}" class="badge" style="background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); text-decoration: none;">
+                    #{{ actividad.benchmark_tag }}
+                </a>
+                {% endif %}
                 <span style="color: var(--muted); font-size: 0.85rem;">{{ actividad.start_date[:10] }} a las {{ actividad.start_date[11:16] }}</span>
             </div>
             <h2 style="margin: 0; font-size: 1.75rem; color: var(--text);">{{ actividad.name }}</h2>
@@ -95,6 +100,42 @@
             </div>
         </div>
     </div>
+
+    {% if benchmark_analisis and benchmark_analisis.soportado and not benchmark_analisis.sin_streams and benchmark_analisis.ef is not none %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-top: 1.25rem; border-top: 1px dashed var(--border); padding-top: 1.25rem;">
+        <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase;">Ritmo GAP</div>
+            <div style="font-size: 1.15rem; font-weight: 600; color: var(--primary);">
+                {% set gm = benchmark_analisis.ritmo_gap_seg_km // 60 %}
+                {% set gs = benchmark_analisis.ritmo_gap_seg_km % 60 %}
+                {{ gm }}:{{ "%02d" | format(gs) }} /km
+            </div>
+        </div>
+        <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase;">Factor de Eficiencia (EF)</div>
+            <div style="font-size: 1.15rem; font-weight: 600; color: var(--text);">
+                {{ "%.2f" | format(benchmark_analisis.ef) }}
+            </div>
+        </div>
+        <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase;">Desacoplamiento (Pa:Hr)</div>
+            <div style="font-size: 1.15rem; font-weight: 600; {% if benchmark_analisis.pa_hr is none %}color: var(--muted);{% elif benchmark_analisis.pa_hr < 5 %}color: #6ee7b7;{% else %}color: var(--accent);{% endif %}">
+                {% if benchmark_analisis.pa_hr is not none %}
+                    {% set pahr_clean = 0.0 if benchmark_analisis.pa_hr == 0 else benchmark_analisis.pa_hr %}
+                    {{ "%.2f" | format(pahr_clean) }}%
+                {% else %}
+                    - (&lt; 10 min útiles)
+                {% endif %}
+            </div>
+        </div>
+        <div>
+            <div style="font-size: 0.75rem; color: var(--muted); text-transform: uppercase;">Calentamiento descartado</div>
+            <div style="font-size: 1.15rem; font-weight: 600; color: var(--muted);">
+                {{ benchmark_analisis.warmup_aplicado_min | int }} min
+            </div>
+        </div>
+    </div>
+    {% endif %}
 </div>
 
 <!-- Registro rápido post-sesión (RPE y molestia) -->
@@ -146,6 +187,38 @@
                 Guardar feedback
             </button>
         </div>
+    </form>
+</div>
+
+<!-- Etiqueta Benchmark -->
+<div style="background-color: var(--surface); padding: 1.25rem 1.5rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem;">
+        <h3 style="margin: 0; font-size: 1.05rem; color: var(--text);">Etiqueta Benchmark</h3>
+        <span style="font-size: 0.8rem; color: var(--muted);">Agrupa sesiones repetibles de Carrera o Trail (ej. #bench_z2, #bench_umbral)</span>
+    </div>
+
+    <form action="/activities/{{ actividad.id }}/benchmark" method="post" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+        <input
+            type="text"
+            name="benchmark_tag"
+            list="benchmark-tags-list"
+            value="{% if actividad.benchmark_tag %}#{{ actividad.benchmark_tag }}{% endif %}"
+            placeholder="ej. #bench_z2 (dejar vacío para quitar)"
+            style="flex: 1; min-width: 240px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.55rem 0.75rem; font-size: 0.9rem;"
+        >
+        <datalist id="benchmark-tags-list">
+            {% for tag in tags_benchmark %}
+            <option value="#{{ tag }}">
+            {% endfor %}
+        </datalist>
+        <button type="submit" style="background: rgba(56, 189, 248, 0.14); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 0.55rem 1.1rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">
+            Guardar etiqueta
+        </button>
+        {% if actividad.benchmark_tag %}
+        <a href="/benchmarks?tag={{ actividad.benchmark_tag }}" style="color: var(--primary); text-decoration: none; font-size: 0.85rem;">
+            Ver comparativa &rarr;
+        </a>
+        {% endif %}
     </form>
 </div>
 

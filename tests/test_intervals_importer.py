@@ -1,11 +1,12 @@
 from contextlib import closing
+from datetime import datetime
 import gzip
 import json
 import os
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from app.database import database
 from app.ingesta import intervals_importer
@@ -85,6 +86,41 @@ class IntervalsImporterTests(unittest.TestCase):
                     fila = conn.execute('SELECT name, activity_type, description FROM activities WHERE id = 99').fetchone()
                     self.assertEqual(fila, ('Rodaje Suave', 'Carrera', 'Test aerobico #benchmark'))
                     self.assertEqual(conn.execute('SELECT COUNT(*) FROM streams WHERE activity_id = 99').fetchone()[0], 1)
+
+    def test_sincronizar_intervals_persiste_benchmark_tag_desde_descripcion(self):
+        fit_falso = b'\x0e\x10\x00\x00\x00\x00\x00\x00.FIT\x00\x00'
+        lista_json = json.dumps([
+            {
+                'id': 'i101',
+                'name': 'Series en pista',
+                'description': 'Control de lactato #bench_umbral',
+                'start_date': '2026-12-11T08:00:00Z',
+            }
+        ]).encode('utf-8')
+        msg_mock = MagicMock()
+        msg_mock.get_values.return_value = {
+            'sport': 'running',
+            'start_time': datetime(2026, 12, 11, 8, 0, 0),
+            'total_elapsed_time': 2400,
+            'total_timer_time': 2400,
+            'avg_heart_rate': 168,
+        }
+        fit_mock = MagicMock()
+        fit_mock.get_messages.return_value = [msg_mock]
+
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(database, 'DB_PATH', os.path.join(root, 'test.db')):
+                database.crear_tablas()
+                with patch.object(intervals_importer, 'cargar_api_key', return_value='k'), \
+                     patch.object(intervals_importer, '_hacer_peticion', side_effect=[lista_json, fit_falso]), \
+                     patch('app.ingesta.fit_importer.fitparse.FitFile', return_value=fit_mock), \
+                     patch('app.ingesta.fit_importer.extraer_puntos_fit', return_value=[]):
+                    importadas = intervals_importer.sincronizar_intervals()
+
+                self.assertEqual(importadas, 1)
+                with closing(sqlite3.connect(database.DB_PATH)) as conn:
+                    tag = conn.execute('SELECT benchmark_tag FROM activities').fetchone()[0]
+                    self.assertEqual(tag, 'bench_umbral')
 
     def test_transformar_wellness_convierte_sueno_y_nulos(self):
         raw = {

@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+    <div>
+        <h2 style="margin: 0; font-size: 1.65rem; color: var(--text);">Comparador de Benchmarks</h2>
+        <p style="margin: 0.35rem 0 0 0; font-size: 0.9rem; color: var(--muted);">
+            Eficiencia aeróbica (GAP / FC), desacoplamiento cardíaco (Pa:Hr) y respuesta al día siguiente en Carrera y Trail.
+        </p>
+    </div>
+</div>
+
+<!-- Controles de filtrado -->
+<form action="/benchmarks" method="get" style="background-color: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.75rem; display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-end;">
+    <div>
+        <label for="tag-select" style="display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.35rem;">Etiqueta</label>
+        <select id="tag-select" name="tag" onchange="this.form.submit()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.45rem 0.75rem; font-size: 0.9rem;">
+            {% if not tags_disponibles %}
+            <option value="">Sin etiquetas</option>
+            {% else %}
+                {% for tag in tags_disponibles %}
+                <option value="{{ tag }}" {% if tag == tag_activo %}selected{% endif %}>#{{ tag }}</option>
+                {% endfor %}
+            {% endif %}
+        </select>
+    </div>
+
+    <div>
+        <label for="warmup-select" style="display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.35rem;">Calentamiento descartado</label>
+        <select id="warmup-select" name="warmup" onchange="this.form.submit()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.45rem 0.75rem; font-size: 0.9rem;">
+            <option value="auto" {% if warmup_param == 'auto' %}selected{% endif %}>Auto (10 / 5 / 0 min)</option>
+            <option value="0" {% if warmup_param == '0' %}selected{% endif %}>0 min (test aislado)</option>
+            <option value="5" {% if warmup_param == '5' %}selected{% endif %}>5 min</option>
+            <option value="10" {% if warmup_param == '10' %}selected{% endif %}>10 min</option>
+        </select>
+    </div>
+
+    <div>
+        <label for="limite-select" style="display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.35rem;">Repeticiones</label>
+        <select id="limite-select" name="limite" onchange="this.form.submit()" style="background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.45rem 0.75rem; font-size: 0.9rem;">
+            {% for n in [4, 6, 10] %}
+            <option value="{{ n }}" {% if limite == n %}selected{% endif %}>Últimas {{ n }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</form>
+
+{% if not tags_disponibles %}
+<div style="background-color: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 2rem; text-align: center;">
+    <h3 style="margin: 0 0 0.5rem 0; color: var(--text);">Todavía no tienes sesiones etiquetadas</h3>
+    <p style="margin: 0; color: var(--muted); font-size: 0.9rem;">
+        Incluye <code>#bench_z2</code> o <code>#bench_umbral</code> en el título o descripción de Intervals.icu, o asigna una etiqueta manualmente desde el detalle de cualquier actividad en <a href="/activities" style="color: var(--primary);">Actividades</a>.
+    </p>
+</div>
+{% elif not comparativa %}
+<div style="background-color: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 2rem; text-align: center;">
+    <h3 style="margin: 0 0 0.5rem 0; color: var(--text);">Sin sesiones de Carrera o Trail para #{{ tag_activo }}</h3>
+    <p style="margin: 0; color: var(--muted); font-size: 0.9rem;">
+        En esta fase el comparador GAP/EF solo analiza actividades de tipo Carrera o Trail Running.
+    </p>
+</div>
+{% else %}
+
+{% set filas_ef = comparativa | selectattr('ef', 'ne', None) | list %}
+{% if filas_ef %}
+{% set ultima = filas_ef[-1] %}
+{% set primera = filas_ef[0] %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem;">
+        <div style="font-size: 0.72rem; color: var(--muted); text-transform: uppercase;">Último EF (#{{ tag_activo }})</div>
+        <div style="display: flex; align-items: baseline; gap: 0.65rem; margin-top: 0.3rem;">
+            <span class="metric-num" style="font-size: 1.6rem; font-weight: 700; color: var(--primary);">{{ "%.2f" | format(ultima.ef) }}</span>
+            {% if filas_ef | length >= 2 %}
+                {% set delta = ultima.ef - primera.ef %}
+                <span class="metric-num" style="font-size: 0.85rem; font-weight: 600; color: {% if delta >= 0 %}#6ee7b7{% else %}var(--accent){% endif %};">
+                    {{ "%+.2f" | format(delta) }} vs inicio ventana
+                </span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem;">
+        <div style="font-size: 0.72rem; color: var(--muted); text-transform: uppercase;">Último Pa:Hr</div>
+        <div class="metric-num" style="font-size: 1.6rem; font-weight: 700; margin-top: 0.3rem; {% if ultima.pa_hr is none %}color: var(--muted);{% elif ultima.pa_hr < 5 %}color: #6ee7b7;{% else %}color: var(--accent){% endif %};">
+            {% if ultima.pa_hr is not none %}
+                {% set pahr_u = 0.0 if ultima.pa_hr == 0 else ultima.pa_hr %}
+                {{ "%.2f" | format(pahr_u) }}%
+            {% else %}
+                N/D
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem;">
+        <div style="font-size: 0.72rem; color: var(--muted); text-transform: uppercase;">Repeticiones evaluadas</div>
+        <div class="metric-num" style="font-size: 1.6rem; font-weight: 700; color: var(--text); margin-top: 0.3rem;">
+            {{ filas_ef | length }} <span style="font-size: 0.85rem; font-weight: 400; color: var(--muted);">de {{ comparativa | length }}</span>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div style="overflow-x: auto;">
+<table>
+    <thead>
+        <tr>
+            <th>Fecha</th>
+            <th>Sesión</th>
+            <th>Ritmo real</th>
+            <th>Ritmo GAP</th>
+            <th>FC media</th>
+            <th>EF</th>
+            <th>Pa:Hr</th>
+            <th>RPE / Molestia</th>
+            <th>Wellness día +1</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in comparativa | reverse %}
+        <tr>
+            <td class="metric-num" style="white-space: nowrap; color: var(--muted);">{{ row.date }}</td>
+            <td>
+                <a href="/activities/{{ row.id }}" style="color: var(--text); text-decoration: none; font-weight: 500;">{{ row.name }}</a>
+                <div style="margin-top: 0.2rem;">
+                    <span class="badge carrera" style="font-size: 0.68rem;">{{ row.activity_type }}</span>
+                </div>
+            </td>
+            <td class="metric-num">
+                {% if row.ritmo_real_seg_km %}
+                    {% set rm = row.ritmo_real_seg_km // 60 %}
+                    {% set rs = row.ritmo_real_seg_km % 60 %}
+                    {{ rm }}:{{ "%02d" | format(rs) }} /km
+                {% else %}-{% endif %}
+            </td>
+            <td class="metric-num" style="color: var(--primary); font-weight: 600;">
+                {% if row.ritmo_gap_seg_km %}
+                    {% set gm = row.ritmo_gap_seg_km // 60 %}
+                    {% set gs = row.ritmo_gap_seg_km % 60 %}
+                    {{ gm }}:{{ "%02d" | format(gs) }} /km
+                {% else %}-{% endif %}
+            </td>
+            <td class="metric-num">
+                {% if row.fc_media %}{{ row.fc_media | round(0) | int }} ppm{% else %}-{% endif %}
+            </td>
+            <td class="metric-num" style="font-weight: 700;">
+                {% if row.ef is not none %}{{ "%.2f" | format(row.ef) }}{% else %}-{% endif %}
+            </td>
+            <td class="metric-num">
+                {% if row.pa_hr is not none %}
+                    {% set pahr_clean = 0.0 if row.pa_hr == 0 else row.pa_hr %}
+                    <span style="font-weight: 600; color: {% if pahr_clean < 5 %}#6ee7b7{% else %}var(--accent){% endif %};">
+                        {{ "%.2f" | format(pahr_clean) }}%
+                    </span>
+                    <div style="font-size: 0.7rem; color: var(--muted);">calent. {{ row.warmup_aplicado_min | int }}m</div>
+                {% elif row.sin_streams %}
+                    <span style="color: var(--muted); font-size: 0.8rem;">Sin stream</span>
+                {% else %}
+                    <span style="color: var(--muted);">-</span>
+                {% endif %}
+            </td>
+            <td style="font-size: 0.85rem;">
+                {% if row.rpe is not none %}
+                    <span>RPE {{ row.rpe }}/10</span>
+                {% else %}
+                    <span style="color: var(--muted);">-</span>
+                {% endif %}
+                {% if row.soreness is not none and row.soreness > 0 %}
+                    <div style="font-size: 0.75rem; color: var(--accent);">
+                        Molestia {{ row.soreness }}/3{% if row.soreness_note %}: {{ row.soreness_note }}{% endif %}
+                    </div>
+                {% endif %}
+            </td>
+            <td class="metric-num" style="font-size: 0.82rem;">
+                {% if row.wellness_siguiente %}
+                    <div>
+                        HRV: {{ row.wellness_siguiente.hrv | round(0) | int if row.wellness_siguiente.hrv is not none else '-' }}
+                        &middot;
+                        RHR: {{ row.wellness_siguiente.resting_hr if row.wellness_siguiente.resting_hr is not none else '-' }}
+                    </div>
+                    <div style="color: var(--muted);">
+                        Sueño: {{ "%.1f h" | format(row.wellness_siguiente.sleep_hours) if row.wellness_siguiente.sleep_hours is not none else '-' }}
+                    </div>
+                {% else %}
+                    <span style="color: var(--muted);">-</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

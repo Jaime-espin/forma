@@ -33,11 +33,12 @@ def crear_tablas():
             rpe INTEGER, 
             soreness INTEGER, 
             soreness_note TEXT,
+            benchmark_tag TEXT,
             UNIQUE(id)
         )
     ''')
 
-    nuevas_columnas = {'elevation_loss': 'REAL', 'rpe': 'INTEGER', 'soreness': 'INTEGER', 'soreness_note': 'TEXT'}
+    nuevas_columnas = {'elevation_loss': 'REAL', 'rpe': 'INTEGER', 'soreness': 'INTEGER', 'soreness_note': 'TEXT', 'benchmark_tag': 'TEXT'}
 
     cursor.execute('PRAGMA table_info(activities)')
     columnas = {fila[1] for fila in cursor.fetchall()}
@@ -108,15 +109,15 @@ def insertar_actividades(actividades,  source='zip', filename='', streams=None):
                 id, name, activity_type, start_date, elapsed_time, moving_time,
                 distance, elevation_gain, elevation_loss, avg_speed, max_speed, avg_heart_rate,
                 max_heart_rate, calories, relative_effort, stream_filename,
-                description, imported_at, tss
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                description, imported_at, tss, benchmark_tag
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             actividad.get('id'), actividad.get('name'), actividad.get('activity_type'),
             actividad.get('start_date'), actividad.get('elapsed_time'), actividad.get('moving_time'),
             actividad.get('distance'), actividad.get('elevation_gain'), actividad.get('elevation_loss'), actividad.get('avg_speed'),
             actividad.get('max_speed'), actividad.get('avg_heart_rate'), actividad.get('max_heart_rate'),
             actividad.get('calories'), actividad.get('relative_effort'), actividad.get('stream_filename'),
-            actividad.get('description'), imported_at, actividad.get('tss')
+            actividad.get('description'), imported_at, actividad.get('tss'), actividad.get('benchmark_tag')
         ))
 
     cambios = conn.total_changes
@@ -336,6 +337,62 @@ def actualizar_feedback_actividad(activity_id, rpe, soreness, soreness_note):
     ''', (rpe, soreness, soreness_note, activity_id))
     conn.commit()
     conn.close()
+
+def actualizar_benchmark_tag(activity_id, tag):
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE activities
+        SET benchmark_tag = ?
+        WHERE id = ?
+    ''', (tag, activity_id))
+    conn.commit()
+    conn.close()
+
+def obtener_tags_benchmark():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT DISTINCT benchmark_tag FROM activities WHERE benchmark_tag IS NOT NULL ORDER BY benchmark_tag ASC
+    ''')
+    tags = [fila[0] for fila in cursor.fetchall()]
+    conn.close()
+    return tags
+
+def obtener_actividades_benchmark(tag, deportes=('Carrera', 'Trail Running'), limite=6):
+    if not deportes:
+        return []
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    placeholders = ', '.join('?' for _ in deportes)
+    cursor.execute(f'''
+        SELECT * FROM activities
+        WHERE benchmark_tag = ? AND activity_type IN ({placeholders})
+        ORDER BY start_date DESC
+        LIMIT ?
+    ''', (tag, *deportes, limite))
+    actividades = list(reversed([dict(fila) for fila in cursor.fetchall()]))
+    conn.close()
+    return actividades
+
+def obtener_wellness_por_fechas(fechas):
+    fechas_unicas = sorted(set(f for f in fechas if f))
+    if not fechas_unicas:
+        return {}
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    placeholders = ', '.join('?' for _ in fechas_unicas)
+    cursor.execute(f'''
+        SELECT * FROM daily_wellness
+        WHERE date IN ({placeholders})
+        ORDER BY date DESC
+    ''', (*fechas_unicas,))
+    registros = {fila['date']: dict(fila) for fila in cursor.fetchall()}
+    conn.close()
+    return registros
 
 if __name__ == '__main__':
     crear_tablas()

@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime
@@ -14,6 +15,7 @@ def _actividad_prueba(
     distance=10000.0,
     moving_time=3000,
     elevation_gain=100.0,
+    benchmark_tag=None,
 ):
     return {
         'id': act_id,
@@ -34,6 +36,7 @@ def _actividad_prueba(
         'stream_filename': None,
         'description': None,
         'tss': 60.0,
+        'benchmark_tag': benchmark_tag,
     }
 
 
@@ -148,6 +151,70 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(fila_actualizada['avg_sleeping_hr'], 56.0)
         self.assertEqual(fila_actualizada['sleep_hours'], 7.5)
         self.assertEqual(fila_actualizada['notes'], 'Actualizado')
+
+    def test_benchmark_tag_migracion_y_consultas(self):
+        # Simular tabla antigua sin benchmark_tag y verificar ALTER TABLE al migrar
+        tmpdir_mig = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir_mig.cleanup)
+        legacy_db = os.path.join(tmpdir_mig.name, 'legacy.db')
+        conn = sqlite3.connect(legacy_db)
+        conn.execute('''
+            CREATE TABLE activities (
+                id INTEGER PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                activity_type TEXT NOT NULL,
+                start_date TEXT NOT NULL,
+                elapsed_time INTEGER NOT NULL,
+                moving_time INTEGER NOT NULL
+            )
+        ''')
+        conn.execute(
+            "INSERT INTO activities VALUES (1, ' Antigua ', 'Carrera', '2026-01-01T10:00:00', 1800, 1800)"
+        )
+        conn.commit()
+        conn.close()
+
+        with patch.object(db, 'DB_PATH', legacy_db):
+            db.crear_tablas()
+            conn = sqlite3.connect(legacy_db)
+            cols = {fila[1] for fila in conn.execute('PRAGMA table_info(activities)').fetchall()}
+            conn.close()
+            self.assertIn('benchmark_tag', cols)
+
+        # Consultas sobre DB de prueba
+        db.insertar_actividades([
+            _actividad_prueba(1, '2026-10-01T10:00:00', 'Carrera', benchmark_tag='bench_umbral'),
+            _actividad_prueba(2, '2026-10-15T10:00:00', 'Trail Running', benchmark_tag='bench_umbral'),
+            _actividad_prueba(3, '2026-11-01T10:00:00', 'Ciclismo', benchmark_tag='bench_umbral'),
+            _actividad_prueba(4, '2026-11-10T10:00:00', 'Carrera', benchmark_tag='bench_umbral'),
+            _actividad_prueba(5, '2026-11-12T10:00:00', 'Carrera', benchmark_tag='bench_z2'),
+            _actividad_prueba(6, '2026-11-14T10:00:00', 'Carrera', benchmark_tag=None),
+        ])
+
+        self.assertEqual(db.obtener_tags_benchmark(), ['bench_umbral', 'bench_z2'])
+
+        # Debe excluir Ciclismo, tomar las 2 más recientes y devolverlas en orden cronológico
+        umbral_top2 = db.obtener_actividades_benchmark('bench_umbral', limite=2)
+        self.assertEqual([a['id'] for a in umbral_top2], [2, 4])
+        self.assertEqual(db.obtener_actividades_benchmark('bench_umbral', deportes=()), [])
+
+        db.actualizar_benchmark_tag(6, 'bench_subida')
+        self.assertEqual(db.obtener_actividad_por_id(6)['benchmark_tag'], 'bench_subida')
+        db.actualizar_benchmark_tag(6, None)
+        self.assertIsNone(db.obtener_actividad_por_id(6)['benchmark_tag'])
+
+    def test_obtener_wellness_por_fechas(self):
+        self.assertEqual(db.obtener_wellness_por_fechas([]), {})
+        self.assertEqual(db.obtener_wellness_por_fechas([None]), {})
+
+        db.upsert_wellness([
+            {'date': '2026-12-10', 'hrv': 62.0, 'resting_hr': 55, 'avg_sleeping_hr': 56.0, 'sleep_hours': 7.8, 'notes': None},
+            {'date': '2026-12-12', 'hrv': 70.0, 'resting_hr': 52, 'avg_sleeping_hr': 54.0, 'sleep_hours': 8.5, 'notes': None},
+        ])
+
+        mapa = db.obtener_wellness_por_fechas(['2026-12-10', '2026-12-11', '2026-12-10'])
+        self.assertEqual(set(mapa.keys()), {'2026-12-10'})
+        self.assertEqual(mapa['2026-12-10']['hrv'], 62.0)
 
 
 if __name__ == '__main__':

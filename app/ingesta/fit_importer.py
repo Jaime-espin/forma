@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from app.ingesta.stream_importer import extraer_puntos_fit
 from app.models.training_load import calcular_tss_actividad
 from app.database.database import insertar_actividades
+from app.models.benchmarks import extraer_benchmark_tag
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 ACTIVIDAD = {
@@ -101,6 +102,7 @@ def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None, desc
     start_date_iso = start_time.isoformat()
 
     nombre_sin_extension = os.path.splitext(nombre_archivo)[0]
+    nombre_final = nombre_actividad or nombre_sin_extension
 
     actividad = {
         'id': activity_id,
@@ -120,6 +122,7 @@ def parsear_fit_bytes(contenido_fit, nombre_archivo, nombre_actividad=None, desc
         'relative_effort': None,
         'stream_filename': nombre_archivo,
         'description': descripcion,
+        'benchmark_tag': extraer_benchmark_tag(nombre_final, descripcion),
     }
 
     actividad['tss'] = calcular_tss_actividad(actividad)
